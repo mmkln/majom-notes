@@ -31,6 +31,13 @@ describe('Markdown commands', () => {
     });
   });
 
+  it('creates an empty fenced code block on a new line', () => {
+    expect(wrapSelectionInCodeFence('Before', 6, 6)).toEqual({
+      value: 'Before\n\n```\n\n```',
+      selection: { start: 12, end: 12 },
+    });
+  });
+
   it('continues and increments an ordered list', () => {
     expect(handleEnterInList('1. One', 6, 6)).toEqual({
       value: '1. One\n2. ',

@@ -106,4 +106,15 @@ describe('InkstoneEditor', () => {
     ).toBe('Write a note');
     editor.destroy();
   });
+
+  it('enables Ukrainian writing assistance on the input', () => {
+    const editor = createInkstoneEditor({ value: '' });
+    const input = editor.getInputElement();
+
+    expect(input.spellcheck).toBe(true);
+    expect(input.lang).toBe('uk');
+    expect(input.getAttribute('autocapitalize')).toBe('sentences');
+    expect(input.getAttribute('autocorrect')).toBe('on');
+    editor.destroy();
+  });
 });

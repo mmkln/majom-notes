@@ -100,10 +100,11 @@ class InkstoneEditor implements InkstoneEditorHandle {
     this.input.placeholder = options.placeholder ?? '';
     this.input.className = options.inputClassName ?? '';
     this.input.rows = options.rows ?? 6;
-    this.input.spellcheck = false;
+    this.input.spellcheck = true;
+    this.input.lang = 'uk';
     this.input.autocomplete = 'off';
-    this.input.autocapitalize = 'off';
-    this.input.setAttribute('autocorrect', 'off');
+    this.input.setAttribute('autocapitalize', 'sentences');
+    this.input.setAttribute('autocorrect', 'on');
     this.input.style.border = 'none';
     if (options.paddingBottom) {
       this.input.style.paddingBottom = options.paddingBottom;

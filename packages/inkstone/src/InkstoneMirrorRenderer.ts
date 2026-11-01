@@ -11,6 +11,7 @@ export type InkstoneMirrorRenderOptions = {
 
 export type InkstoneMirrorRenderMode = 'styled' | 'editing';
 export type InkstoneMirrorRendererProfile = 'editor' | 'preview';
+type SyntaxAppearance = 'hidden' | 'muted';
 
 function applyLineStyles(
   line: HTMLDivElement,
@@ -127,7 +128,7 @@ function renderInlineSegments(
 
     if (segment.type === 'strong') {
       if (profile === 'editor') {
-        appendHiddenSyntaxSpan(host, '**');
+        appendSyntaxSpan(host, '**', 'muted');
       }
       const strong = document.createElement('strong');
       strong.className = 'inkstone-inline inkstone-inline--strong';
@@ -139,14 +140,14 @@ function renderInlineSegments(
       }
       host.appendChild(strong);
       if (profile === 'editor') {
-        appendHiddenSyntaxSpan(host, '**');
+        appendSyntaxSpan(host, '**', 'muted');
       }
       return;
     }
 
     if (segment.type === 'emphasis') {
       if (profile === 'editor') {
-        appendHiddenSyntaxSpan(host, segment.marker);
+        appendSyntaxSpan(host, segment.marker, 'muted');
       }
       const em = document.createElement('em');
       em.className = 'inkstone-inline inkstone-inline--emphasis';
@@ -158,14 +159,14 @@ function renderInlineSegments(
       }
       host.appendChild(em);
       if (profile === 'editor') {
-        appendHiddenSyntaxSpan(host, segment.marker);
+        appendSyntaxSpan(host, segment.marker, 'muted');
       }
       return;
     }
 
     if (segment.type === 'code') {
       if (profile === 'editor') {
-        appendHiddenSyntaxSpan(host, '`');
+        appendSyntaxSpan(host, '`', 'muted');
       }
       const code = document.createElement('code');
       code.className = 'inkstone-inline inkstone-inline--code';
@@ -179,13 +180,13 @@ function renderInlineSegments(
       }
       host.appendChild(code);
       if (profile === 'editor') {
-        appendHiddenSyntaxSpan(host, '`');
+        appendSyntaxSpan(host, '`', 'muted');
       }
       return;
     }
 
     if (profile === 'editor') {
-      appendHiddenSyntaxSpan(host, '[');
+      appendSyntaxSpan(host, '[', 'muted');
     }
     const link = document.createElement('span');
     link.className = 'inkstone-inline inkstone-inline--link';
@@ -198,7 +199,7 @@ function renderInlineSegments(
     link.dataset.inkstoneHref = segment.href;
     host.appendChild(link);
     if (profile === 'editor') {
-      appendHiddenSyntaxSpan(host, `](${segment.href})`);
+      appendSyntaxSpan(host, `](${segment.href})`, 'muted');
     }
   });
 }
@@ -228,13 +229,22 @@ function createVisibleListMarker(block: InkstoneMarkdownBlock): HTMLElement {
   return marker;
 }
 
-function appendHiddenSyntaxSpan(host: HTMLElement, text: string): HTMLSpanElement {
+function appendSyntaxSpan(
+  host: HTMLElement,
+  text: string,
+  appearance: SyntaxAppearance = 'hidden',
+): HTMLSpanElement {
   const span = document.createElement('span');
   span.textContent = text;
+  span.className = 'inkstone-syntax';
   span.dataset.inkstoneRole = 'syntax';
   span.setAttribute('aria-hidden', 'true');
-  span.style.visibility = 'hidden';
   span.style.whiteSpace = 'pre-wrap';
+  if (appearance === 'hidden') {
+    span.style.visibility = 'hidden';
+  } else {
+    span.classList.add('inkstone-syntax--muted');
+  }
   host.appendChild(span);
   return span;
 }
@@ -245,7 +255,7 @@ function appendEditorBlockPrefix(
 ): void {
   const prefixLength = Math.max(0, block.rawText.length - block.text.length);
   if (prefixLength > 0) {
-    appendHiddenSyntaxSpan(line, block.rawText.slice(0, prefixLength));
+    appendSyntaxSpan(line, block.rawText.slice(0, prefixLength));
   }
 }
 
@@ -255,12 +265,12 @@ function appendEditorCodeFence(
 ): void {
   const openingLineEnd = block.rawText.indexOf('\n');
   if (openingLineEnd === -1) {
-    appendHiddenSyntaxSpan(line, block.rawText);
+    appendSyntaxSpan(line, block.rawText);
     return;
   }
 
   const contentStart = openingLineEnd + 1;
-  appendHiddenSyntaxSpan(line, block.rawText.slice(0, contentStart));
+  appendSyntaxSpan(line, block.rawText.slice(0, contentStart));
   const closingLineStart = block.rawText.lastIndexOf('\n');
   const hasClosingFence =
     closingLineStart >= openingLineEnd &&
@@ -278,7 +288,7 @@ function appendEditorCodeFence(
   line.appendChild(code);
 
   if (hasClosingFence) {
-    appendHiddenSyntaxSpan(
+    appendSyntaxSpan(
       line,
       block.rawText.slice(emptyFence ? contentStart : closingLineStart),
     );
@@ -292,7 +302,7 @@ function createInlineSyntaxSlot(role: 'list-gutter' | 'task-gutter', rawSyntax: 
   slot.style.display = 'inline-block';
   slot.style.verticalAlign = 'top';
   slot.style.whiteSpace = 'pre';
-  appendHiddenSyntaxSpan(slot, rawSyntax);
+  appendSyntaxSpan(slot, rawSyntax);
   return slot;
 }
 
@@ -304,7 +314,7 @@ function appendEditorListPrefix(line: HTMLElement, block: InkstoneMarkdownBlock)
 
   const [, indent, markerSyntax] = prefixMatch;
   if (indent.length > 0) {
-    appendHiddenSyntaxSpan(line, indent);
+    appendSyntaxSpan(line, indent);
   }
 
   const markerSlot = createInlineSyntaxSlot('list-gutter', markerSyntax);
@@ -331,7 +341,7 @@ function appendEditorTaskPrefix(
 
   const [, leaderSyntax, checkboxSyntax] = taskPrefixMatch;
   if (leaderSyntax.length > 0) {
-    appendHiddenSyntaxSpan(line, leaderSyntax);
+    appendSyntaxSpan(line, leaderSyntax);
   }
 
   const checkboxSlot = createInlineSyntaxSlot('task-gutter', checkboxSyntax);
@@ -412,6 +422,9 @@ export class InkstoneMirrorRenderer {
     );
     line.dataset.inkstoneRole = 'line';
     line.dataset.inkstoneBlockType = block.type;
+    if (block.type === 'heading') {
+      line.dataset.inkstoneHeadingLevel = String(block.level ?? 1);
+    }
     line.dataset.inkstoneLineStart = String(block.lineStart);
     line.dataset.inkstoneRenderMode = renderMode;
     line.style.minHeight = '1lh';
@@ -445,7 +458,7 @@ export class InkstoneMirrorRenderer {
       divider.style.height = '1px';
       divider.style.width = '100%';
       if (this.profile === 'editor') {
-        appendHiddenSyntaxSpan(line, block.rawText);
+        appendSyntaxSpan(line, block.rawText);
         divider.style.position = 'absolute';
         divider.style.insetInline = '0';
         divider.style.top = '50%';

@@ -14,7 +14,7 @@ function render(source: string, profile: 'editor' | 'preview' = 'editor') {
 }
 
 describe('InkstoneMirrorRenderer', () => {
-  it('keeps inline Markdown syntax in the editor layout footprint', () => {
+  it('shows inline Markdown syntax as muted editor tokens', () => {
     const source = '**bold** _italic_ *also italic* `code` [link](https://example.test)';
     const host = render(source);
     const line = host.querySelector<HTMLElement>('[data-inkstone-role="line"]');
@@ -22,6 +22,9 @@ describe('InkstoneMirrorRenderer', () => {
     expect(line?.textContent).toBe(source);
     expect(
       line?.querySelectorAll('[data-inkstone-role="syntax"]'),
+    ).toHaveLength(10);
+    expect(
+      line?.querySelectorAll('.inkstone-syntax--muted'),
     ).toHaveLength(10);
     expect(line?.querySelector<HTMLElement>('.inkstone-inline--emphasis')?.textContent).toBe(
       'italic',
@@ -61,6 +64,8 @@ describe('InkstoneMirrorRenderer', () => {
     expect(lines[1]?.textContent).toBe('> Quote');
     expect(lines[0]?.querySelector('[data-inkstone-role="syntax"]')?.textContent).toBe('## ');
     expect(lines[1]?.querySelector('[data-inkstone-role="syntax"]')?.textContent).toBe('> ');
+    expect(lines[0]?.dataset.inkstoneHeadingLevel).toBe('2');
+    expect(lines[0]?.querySelector<HTMLElement>('[data-inkstone-role="syntax"]')?.style.visibility).toBe('hidden');
   });
 
   it('keeps code-fence rows and thematic breaks geometry-compatible in editor mode', () => {

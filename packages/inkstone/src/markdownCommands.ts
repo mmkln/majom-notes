@@ -165,18 +165,34 @@ export function wrapSelectionInCodeFence(
   const selectedText = value.slice(range.start, range.end);
   const opening = `\`\`\`${language}\n`;
   const closing = '\n```';
+
+  if (selectedText.length === 0) {
+    const before = value.slice(0, range.start);
+    const after = value.slice(range.end);
+    const leadingBreak =
+      before.length > 0 && !before.endsWith('\n') ? '\n\n' : '';
+    const trailingBreak =
+      after.length > 0 && !after.startsWith('\n') ? '\n\n' : '';
+    const replacement = `${leadingBreak}${opening}${closing}${trailingBreak}`;
+    const nextValue = replaceRange(value, range, replacement);
+    const caret = range.start + leadingBreak.length + opening.length;
+
+    return {
+      value: nextValue,
+      selection: { start: caret, end: caret },
+    };
+  }
+
   const replacement = `${opening}${selectedText}${closing}`;
   const nextValue = replaceRange(value, range, replacement);
   const contentStart = range.start + opening.length;
 
   return {
     value: nextValue,
-    selection: selectedText
-      ? {
-          start: contentStart,
-          end: contentStart + selectedText.length,
-        }
-      : { start: contentStart, end: contentStart },
+    selection: {
+      start: contentStart,
+      end: contentStart + selectedText.length,
+    },
   };
 }
 
