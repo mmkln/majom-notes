@@ -81,18 +81,104 @@ describe('Notes sidebar', () => {
     const pin = { ...note(), id: 'pin', title: 'План', body: 'Січень', is_pinned: true };
     const state = { ...store.snapshot, activeNotes: [pin, note()] };
     sidebar.render(state, null);
-    const pins = root.querySelector('details')!;
+    const pins = root.querySelector<HTMLUListElement>('#pinned-notes')!;
+    const toggle = root.querySelector<HTMLButtonElement>('.pins-toggle')!;
     const row = pins.querySelector('button')!;
-    expect(pins.open).toBe(false);
+    expect(pins.hidden).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(row.textContent).toBe('План');
-    expect(row.querySelector<HTMLElement>('.note-row__meta')?.hidden).toBe(true);
-    const results = { ...state, search: 'План', activeNotes: [pin] };
+    expect(row.querySelector('svg')).not.toBeNull();
+    expect(row.querySelector('time')?.hidden).toBe(true);
+    const results = { ...state, search: 'Січень', activeNotes: [pin] };
     sidebar.render(results, state);
-    expect(pins.open).toBe(true);
+    expect(pins.hidden).toBe(false);
+    expect(toggle.hidden).toBe(true);
+    expect(row.querySelector('.note-row__preview')?.textContent).toBe('Січень');
     sidebar.render(state, results);
-    expect(pins.open).toBe(false);
+    expect(pins.hidden).toBe(true);
     expect(pins.querySelector('button')).toBe(row);
-    expect(root.querySelector('.note-row__meta:not([hidden])')?.firstElementChild?.tagName).toBe('TIME');
+    expect(row.querySelector('.note-row__preview')).toBeNull();
+    toggle.click();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(pins.hidden).toBe(false);
+    expect(localStorage.getItem('majom-notes:pinned-collapsed:v1')).toBe('false');
+  });
+
+  it('moves a row between pins and dated notes without duplicating it or changing selection', () => {
+    const { root, store, sidebar } = fixture();
+    const state = store.snapshot;
+    sidebar.render(state, null);
+    const row = root.querySelector<HTMLElement>('.note-row')!;
+    expect(row.getAttribute('aria-current')).toBe('true');
+    expect(row.querySelector('strong')).toBeNull();
+    expect(row.querySelector('.note-row__title')?.textContent).toBe(state.draftTitle);
+    expect(row.querySelector('time')?.hidden).toBe(false);
+    const pin = { ...note(), is_pinned: true };
+    const pinned = { ...state, activeNotes: [pin], currentNote: pin };
+    sidebar.render(pinned, state);
+    expect(root.querySelector('#pinned-notes button')).toBe(row);
+    expect(row.querySelectorAll('svg')).toHaveLength(1);
+    expect(row.querySelector('time')?.hidden).toBe(true);
+    sidebar.render(state, pinned);
+    expect(root.querySelector('.note-row')).toBe(row);
+    expect(row.querySelector('svg')).toBeNull();
+    expect(row.querySelector('time')?.hidden).toBe(false);
+    expect(row.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('uses the same row for search previews and ordinary titles', () => {
+    const { root, store, sidebar } = fixture();
+    const state = store.snapshot;
+    sidebar.render(state, null);
+    const row = root.querySelector('.note-row')!;
+    const search = { ...state, search: 'Text' };
+    sidebar.render(search, state);
+    expect(row.querySelector('.note-row__preview')?.textContent).toBe('Text');
+    const changed = { ...search, draftBody: '**Text** змінено' };
+    sidebar.render(changed, search);
+    expect(row.querySelector('.note-row__preview')?.textContent).toContain('змінено');
+    sidebar.render({ ...changed, search: '  ' }, changed);
+    expect(root.querySelector('.note-row')).toBe(row);
+    expect(row.querySelector('.note-row__preview')).toBeNull();
+  });
+
+  it('distinguishes untitled notes by their first Markdown content without renaming them', () => {
+    const { root, store, sidebar } = fixture();
+    const first = { ...note(), title: '', body: '\n---\n\n## Перша **ідея**\nДеталі' };
+    const second = { ...note(), id: 'b', title: 'Нотатка без назви', body: 'Друга ідея' };
+    const third = { ...note(), id: 'c', title: '  ', body: 'Третя ідея' };
+    const state = {
+      ...store.snapshot, activeNotes: [first, second, third], currentNote: first,
+      draftTitle: first.title, draftBody: first.body,
+    };
+    sidebar.render(state, null);
+    const titles = () => Array.from(root.querySelectorAll('.note-row__title'), el => el.textContent);
+    expect(titles()).toEqual(['Перша ідея', 'Друга ідея', 'Третя ідея']);
+    const changed = { ...state, draftBody: '**Оновлено**\nДеталі' };
+    sidebar.render(changed, state);
+    expect(titles()[0]).toBe('Оновлено');
+    const empty = { ...changed, draftBody: '  \n' };
+    sidebar.render(empty, changed);
+    expect(titles()[0]).toBe('Нотатка без назви');
+    const named = { ...changed, draftTitle: 'Власна назва' };
+    sidebar.render(named, empty);
+    expect(titles()[0]).toBe('Власна назва');
+    expect(first.title).toBe('');
+    expect(second.title).toBe('Нотатка без назви');
+    expect(store.updateDraft).not.toHaveBeenCalled();
+  });
+
+  it('omits the inferred title from search previews and responds to title changes', () => {
+    const { root, store, sidebar } = fixture();
+    const state = { ...store.snapshot, search: 'тема', draftTitle: '', draftBody: '# Тема\nДеталі' };
+    sidebar.render(state, null);
+    const preview = () => root.querySelector('.note-row__preview')?.textContent;
+    expect(preview()).toBe('Деталі');
+    const named = { ...state, draftTitle: 'Назва' };
+    sidebar.render(named, state);
+    expect(preview()).toBe('Тема · Деталі');
+    sidebar.render({ ...state, draftBody: 'Тема' }, named);
+    expect(preview()).toBeUndefined();
   });
 
   it('reveals a newly created row once without scrolling on every edit', () => {
@@ -314,7 +400,8 @@ describe('NotesWorkspace Markdown toolbar', () => {
     state = { ...state, draftTitle: 'Нова назва', draftBody: 'Чернетка' };
     render(state);
     expect(root.querySelector('.note-row')).toBe(row);
-    expect(row?.textContent).toContain('Чернетка');
+    expect(row?.textContent).not.toContain('Чернетка');
+    expect(editor?.textContent).toContain('Чернетка');
     expect(row?.textContent).toContain('Нова назва');
     state = { ...state, search: 'фільтр', loading: true };
     render(state);

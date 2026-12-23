@@ -18,11 +18,11 @@ it('groups in local calendar time across a year boundary without duplicating pin
   });
 });
 
-it('formats local dates without repeating the day in the pinned or yesterday lists', () => {
+it('shows times for today and yesterday, short dates for earlier notes and no dates for pins', () => {
   const now = new Date(2027, 0, 1, 0, 45);
   const yesterday = new Date(2026, 11, 31, 23, 58).toISOString();
   expect(formatNoteDate(yesterday, 'pinned')).toBe('');
-  expect(formatNoteDate(yesterday, 'yesterday')).toBe('');
+  expect(formatNoteDate(yesterday, 'yesterday')).toBe('23:58');
   expect(formatNoteDate(now.toISOString(), 'today')).toBe('00:45');
   expect(formatNoteDate(yesterday, 'earlier')).toMatch(/^31\s+груд/);
   expect(formatUpdatedAt(now.toISOString(), now)).toBe('Сьогодні, 00:45');

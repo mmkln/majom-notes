@@ -4,10 +4,10 @@ const time = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digi
 const shortDate = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short' });
 
 export function formatNoteDate(value: string, group: NoteGroup): string {
-  if (group === 'pinned' || group === 'yesterday') return '';
+  if (group === 'pinned') return '';
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '';
-  return (group === 'today' ? time : shortDate).format(date);
+  return (group === 'earlier' ? shortDate : time).format(date);
 }
 
 export function formatUpdatedAt(value: string, now = new Date()): string {

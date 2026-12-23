@@ -1,11 +1,14 @@
+import { createInkstoneMarkdownEngine, type InkstoneMarkdownSnippet } from '@majom/inkstone';
+
 import { createIcon } from '../ui/icons.ts';
-import { createNotesSnippet } from './createNotesBodyEditor.ts';
 import { groupLabels, groupNotes, type NoteGroup } from './groupNotes.ts';
 import { formatNoteDate } from './noteDate.ts';
 import type { NotesStore } from './NotesStore.ts';
 import type { Note, NoteListMode, NotesState } from './types.ts';
 
 const PINNED_KEY = 'majom-notes:pinned-collapsed:v1';
+const UNTITLED = 'Нотатка без назви';
+const snippetEngine = createInkstoneMarkdownEngine({ normalizeLineEndings: true });
 
 type SidebarActions = {
   onCreate: () => void;
@@ -16,10 +19,10 @@ type NoteRow = {
   item: HTMLLIElement;
   button: HTMLButtonElement;
   title: HTMLElement;
-  meta: HTMLElement;
   date: HTMLTimeElement;
-  preview: HTMLElement;
-  body?: string;
+  pin?: SVGSVGElement;
+  preview?: HTMLElement;
+  snippet?: { source: string; value: InkstoneMarkdownSnippet };
   group?: NoteGroup;
 };
 
@@ -29,45 +32,91 @@ function createRow(id: string): NoteRow {
   button.type = 'button';
   button.className = 'note-row';
   button.dataset.noteId = id;
-  const title = document.createElement('strong');
-  const meta = document.createElement('span');
-  meta.className = 'note-row__meta';
+  const title = document.createElement('span');
+  title.className = 'note-row__title';
   const date = document.createElement('time');
   date.className = 'note-row__date';
-  const preview = document.createElement('span');
-  preview.className = 'note-row__preview';
-  meta.append(date, preview);
-  button.append(title, meta);
+  button.append(title, date);
   item.append(button);
-  return { item, button, title, meta, date, preview };
+  return { item, button, title, date };
 }
 
-function updateRow(row: NoteRow, note: Note, draft: Readonly<NotesState> | null): void {
+function needsBodyTitle(title: string): boolean {
+  return !title || title === UNTITLED;
+}
+
+function rowSnippet(row: NoteRow, body: string): InkstoneMarkdownSnippet {
+  // Inkstone parses its entire input before truncating a snippet.
+  const source = body.trimStart().slice(0, 1024);
+  if (row.snippet?.source !== source) {
+    const value = snippetEngine.createSnippet(source, { maxLength: 135, maxItems: 3 });
+    row.snippet = { source, value };
+  }
+  return row.snippet.value;
+}
+
+function updateRow(
+  row: NoteRow,
+  note: Note,
+  draft: Readonly<NotesState> | null,
+  searching: boolean,
+): void {
   if (row.button.getAttribute('aria-current') !== String(!!draft)) {
     row.button.setAttribute('aria-current', String(!!draft));
   }
-  const title = (draft?.draftTitle ?? note.title).trim() || 'Нотатка без назви';
+  const name = (draft?.draftTitle ?? note.title).trim();
+  const inferTitle = needsBodyTitle(name);
+  const snippet = inferTitle || searching ? rowSnippet(row, draft?.draftBody ?? note.body) : null;
+  if (!snippet) row.snippet = undefined;
+  const title = inferTitle ? snippet?.items[0]?.text || UNTITLED : name;
   if (row.title.textContent !== title) row.title.textContent = title;
-  if (row.meta.hidden !== note.is_pinned) row.meta.hidden = note.is_pinned;
-  const body = draft?.draftBody ?? note.body;
-  if (!note.is_pinned && body !== row.body) {
-    row.preview.textContent = createNotesSnippet(body) || 'Порожня нотатка';
-    row.body = body;
+  let preview = '';
+  if (searching && snippet) {
+    preview = inferTitle
+      ? snippet.items.slice(1).map(item => item.text).join(' · ')
+      : snippet.text || 'Порожня нотатка';
   }
+  if (!preview) {
+    row.preview?.remove();
+    row.preview = undefined;
+    return;
+  }
+  if (!row.preview) {
+    row.preview = document.createElement('span');
+    row.preview.className = 'note-row__preview';
+    row.button.append(row.preview);
+  }
+  if (row.preview.textContent !== preview) row.preview.textContent = preview;
+}
+
+function updateRowMetadata(row: NoteRow, note: Note, group: NoteGroup): void {
+  if (group === 'pinned' && !row.pin) {
+    row.pin = createIcon('pin', 16);
+    row.button.prepend(row.pin);
+  } else if (group !== 'pinned' && row.pin) {
+    row.pin.remove();
+    row.pin = undefined;
+  }
+  row.group = group;
+  const date = formatNoteDate(note.updated_at, group);
+  row.date.hidden = !date;
+  row.date.dateTime = note.updated_at;
+  row.date.textContent = date;
 }
 
 function createGroup(key: NoteGroup) {
-  const pinned = key === 'pinned';
-  const section = document.createElement(pinned ? 'details' : 'section');
+  const section = document.createElement('section');
   section.dataset.group = key;
-  const heading = document.createElement(pinned ? 'summary' : 'h2');
-  heading.textContent = groupLabels[key];
-  if (pinned) {
-    heading.prepend(createIcon('pin', 16));
-    heading.append(createIcon('chevron', 15));
-  }
   const list = document.createElement('ul');
-  section.append(heading, list);
+  if (key === 'pinned') {
+    list.id = 'pinned-notes';
+    list.setAttribute('aria-label', groupLabels.pinned);
+  } else {
+    const heading = document.createElement('h2');
+    heading.textContent = groupLabels[key];
+    section.append(heading);
+  }
+  section.append(list);
   return { section, list };
 }
 
@@ -79,7 +128,7 @@ export class NotesSidebar {
     yesterday: createGroup('yesterday'),
     earlier: createGroup('earlier'),
   };
-  private readonly pinned = this.groups.pinned.section as HTMLDetailsElement;
+  private readonly pinsToggle = document.createElement('button');
   private readonly scrollTop = { active: 0, archived: 0 };
   private readonly list: HTMLElement;
   private readonly status: HTMLElement;
@@ -97,7 +146,7 @@ export class NotesSidebar {
     root.innerHTML = `
       <header class="sidebar-header">
         <div class="sidebar-brand">
-          <span class="sidebar-brand__title"><span class="brand__mark" aria-hidden="true"></span>Majom Notes</span>
+          <span class="sidebar-brand__title"><span class="brand__mark" aria-hidden="true"></span>Нотатки</span>
           <button type="button" class="quiet-control sidebar-create" aria-label="Створити нотатку" title="Створити нотатку"></button>
           <button type="button" class="quiet-control sidebar-back" aria-label="Назад до нотаток" hidden>Архів</button>
         </div>
@@ -128,10 +177,20 @@ export class NotesSidebar {
     try {
       this.pinsCollapsed = localStorage.getItem(PINNED_KEY) === 'true';
     } catch { /* Optional browser preference. */ }
-    this.pinned.open = !this.pinsCollapsed;
-    this.pinned.addEventListener('toggle', () => {
-      if (this.searching || this.pinned.open === !this.pinsCollapsed) return;
-      this.pinsCollapsed = !this.pinned.open;
+    this.pinsToggle.type = 'button';
+    this.pinsToggle.className = 'pins-toggle';
+    this.pinsToggle.setAttribute('aria-controls', this.groups.pinned.list.id);
+    const label = document.createElement('span');
+    label.textContent = groupLabels.pinned;
+    this.pinsToggle.append(label, createIcon('chevron', 14));
+    this.groups.pinned.section.append(this.pinsToggle);
+    this.pinsToggle.addEventListener('click', event => {
+      this.pinsCollapsed = !this.pinsCollapsed;
+      this.syncPins();
+      // The expanded list precedes its toggle in the tab order.
+      if (!this.pinsCollapsed && event.detail === 0) {
+        this.groups.pinned.list.querySelector('button')?.focus();
+      }
       try {
         localStorage.setItem(PINNED_KEY, String(this.pinsCollapsed));
       } catch { /* Keep the preference for this session. */ }
@@ -144,6 +203,16 @@ export class NotesSidebar {
       const row = (event.target as Element).closest<HTMLElement>('[data-note-id]');
       if (row?.dataset.noteId && await store.selectNote(row.dataset.noteId)) actions.onSelect();
     });
+  }
+
+  private syncPins(): void {
+    const collapsed = this.pinsCollapsed && !this.searching;
+    this.groups.pinned.list.hidden = collapsed;
+    this.pinsToggle.hidden = this.searching;
+    this.pinsToggle.setAttribute('aria-expanded', String(!collapsed));
+    const action = collapsed ? 'Розгорнути закріплені нотатки' : 'Згорнути закріплені нотатки';
+    this.pinsToggle.setAttribute('aria-label', action);
+    this.pinsToggle.title = action;
   }
 
   public hasNote(id: string): boolean {
@@ -192,13 +261,15 @@ export class NotesSidebar {
       }
       return;
     }
-    if (modeChanged || prev.loading || notes !== oldNotes || prev.loadError !== state.loadError) {
+    const searching = !!state.search.trim();
+    const listChanged = modeChanged || notes !== oldNotes || this.searching !== searching;
+    if (listChanged || prev?.loading || prev?.loadError !== state.loadError) {
       this.list.hidden = false;
-      this.status.textContent = notes.length ? '' : state.loadError || (state.search.trim()
+      this.status.textContent = notes.length ? '' : state.loadError || (searching
         ? 'За цим пошуком нотаток не знайдено.'
         : mode === 'active' ? 'Нотаток поки немає.' : 'Архів порожній');
-      this.searching = !!state.search.trim();
-      this.pinned.open = this.searching || !this.pinsCollapsed;
+      this.searching = searching;
+      this.syncPins();
       this.renderGroups(notes, state);
       if (modeChanged || prev.loading) this.list.scrollTop = this.scrollTop[mode];
       if (this.revealCreated && state.currentNote) {
@@ -211,12 +282,13 @@ export class NotesSidebar {
     const previous = prev.currentNote;
     if (previous && previous.id !== selected?.id) {
       const row = this.rows.get(previous.id);
-      if (row) updateRow(row, previous, null);
+      if (row) updateRow(row, previous, null, this.searching);
     }
-    const draftChanged = prev.draftTitle !== state.draftTitle || prev.draftBody !== state.draftBody;
+    const draftChanged = prev.draftTitle !== state.draftTitle ||
+      (prev.draftBody !== state.draftBody && (this.searching || needsBodyTitle(state.draftTitle.trim())));
     if (selected && (previous !== selected || draftChanged)) {
       const row = this.rows.get(selected.id);
-      if (row) updateRow(row, selected, state);
+      if (row) updateRow(row, selected, state, this.searching);
     }
   }
 
@@ -238,13 +310,9 @@ export class NotesSidebar {
           row = createRow(note.id);
           this.rows.set(note.id, row);
         }
-        updateRow(row, note, state.currentNote?.id === note.id ? state : null);
+        updateRow(row, note, state.currentNote?.id === note.id ? state : null, this.searching);
         if (row.group !== key || row.date.dateTime !== note.updated_at) {
-          row.group = key;
-          const date = formatNoteDate(note.updated_at, key);
-          row.date.hidden = !date;
-          row.date.dateTime = note.updated_at;
-          row.date.textContent = date;
+          updateRowMetadata(row, note, key);
         }
         const before = list.children.item(index);
         if (row.item !== before) list.insertBefore(row.item, before);
