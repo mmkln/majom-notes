@@ -1,14 +1,13 @@
-import type { InkstoneCommand, InkstoneEditorHandle } from '@majom/inkstone';
-
 import type { AuthUser } from '../auth/types.ts';
+import type { MarkdownCommand, NotesEditorHandle } from '../editor/types.ts';
 import { ConfirmDialog } from '../ui/ConfirmDialog.ts';
-import { createIcon, setButtonIcon } from '../ui/icons.ts';
-import {
-  createNotesBodyEditor,
-  createNotesSnippet,
-} from './createNotesBodyEditor.ts';
+import { createIcon, setButtonIcon, type IconName } from '../ui/icons.ts';
+import { createNotesBodyEditor } from './createNotesBodyEditor.ts';
+import { NotesSidebar } from './NotesSidebar.ts';
+import { formatUpdatedAt } from './noteDate.ts';
+import { bindSidebarResize } from './sidebarResize.ts';
 import type { NotesStore } from './NotesStore.ts';
-import type { Note, NotesState } from './types.ts';
+import type { NotesState } from './types.ts';
 
 type NotesWorkspaceOptions = {
   user: AuthUser;
@@ -26,63 +25,30 @@ function restoreSidebarCollapsed(): boolean {
   }
 }
 
-function noteTitle(note: Note | null, draftTitle?: string): string {
-  return draftTitle?.trim() || note?.title.trim() || 'Нотатка без назви';
-}
-
-function formatUpdatedAt(value: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return '';
-  return new Intl.DateTimeFormat('uk-UA', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
-}
-
-function formatNoteListDate(value: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return '';
-  const today = new Date();
-  if (date.toDateString() === today.toDateString()) {
-    return new Intl.DateTimeFormat('uk-UA', {
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(date);
-  }
-  return new Intl.DateTimeFormat('uk-UA', {
-    day: 'numeric',
-    month: 'short',
-  }).format(date);
-}
-
 export class NotesWorkspace {
   private readonly confirmDialog = new ConfirmDialog();
   private disposeStore: (() => void) | null = null;
-  private bodyEditor: InkstoneEditorHandle | null = null;
+  private bodyEditor: NotesEditorHandle | null = null;
   private renderedNoteId: string | null = null;
   private mobileView: 'list' | 'editor' = 'list';
   private sidebarCollapsed = restoreSidebarCollapsed();
   private accountMenuOpen = false;
+  private noteActionsOpen = false;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private lastToastMessage: string | null = null;
 
   private shell!: HTMLElement;
-  private listHost!: HTMLElement;
-  private listStatus!: HTMLElement;
-  private searchInput!: HTMLInputElement;
-  private activeTab!: HTMLButtonElement;
-  private archivedTab!: HTMLButtonElement;
-  private activeCount!: HTMLElement;
-  private archivedCount!: HTMLElement;
-  private createButton!: HTMLButtonElement;
-  private mobileCreateButton!: HTMLButtonElement;
+  private sidebar!: NotesSidebar;
+  private disposeResize?: () => void;
+  private titleObserver?: ResizeObserver;
   private mobileBackButton!: HTMLButtonElement;
   private sidebarToggle!: HTMLButtonElement;
   private editorContent!: HTMLElement;
   private editorEmpty!: HTMLElement;
-  private titleInput!: HTMLInputElement;
+  private titleInput!: HTMLTextAreaElement;
+  private formatTrigger!: HTMLButtonElement;
+  private formatMenu!: HTMLElement;
+  private previous: Readonly<NotesState> | null = null;
   private markdownToolbar!: HTMLElement;
   private bodyHost!: HTMLElement;
   private updatedLabel!: HTMLElement;
@@ -90,6 +56,8 @@ export class NotesWorkspace {
   private pinButton!: HTMLButtonElement;
   private archiveButton!: HTMLButtonElement;
   private deleteButton!: HTMLButtonElement;
+  private noteActionsTrigger!: HTMLButtonElement;
+  private noteActionsMenu!: HTMLElement;
   private retryButton!: HTMLButtonElement;
   private accountTrigger!: HTMLButtonElement;
   private accountPopover!: HTMLElement;
@@ -104,64 +72,55 @@ export class NotesWorkspace {
   public mount(): void {
     this.root.innerHTML = `
       <div class="notes-shell" data-mobile-view="list">
-        <aside class="sidebar" id="notes-sidebar" aria-label="Список нотаток">
-          <header class="sidebar-brand">
-            <div class="brand" aria-label="Majom Notes">
-              <span class="brand__mark" data-brand-icon></span>
-              <span class="brand__name">Majom Notes</span>
-            </div>
-          </header>
-
-          <button class="sidebar-create" type="button" data-create>
-            <span data-create-icon></span>
-            <span>Нова нотатка</span>
-          </button>
-
-          <label class="search-field">
-            <span data-search-icon></span>
-            <input type="search" placeholder="Шукати нотатки…" autocomplete="off" />
-          </label>
-
-          <div class="note-tabs" role="tablist" aria-label="Статус нотаток">
-            <button type="button" role="tab" data-tab="active">
-              Активні <span data-active-count>0</span>
-            </button>
-            <button type="button" role="tab" data-tab="archived">
-              Архів <span data-archived-count>0</span>
-            </button>
-          </div>
-
-          <div class="sidebar-list-heading">Нотатки</div>
-          <div class="list-status" aria-live="polite"></div>
-          <div class="notes-list" role="list"></div>
-
-          <div class="sidebar__footer">
-            <button class="button button--primary button--block" type="button" data-mobile-create>
-              <span data-mobile-create-icon></span>
-              Нова нотатка
-            </button>
-          </div>
-        </aside>
+        <aside class="sidebar" id="notes-sidebar" aria-label="Список нотаток"></aside>
+        <div class="sidebar-resizer" role="separator" aria-controls="notes-sidebar"
+          aria-label="Ширина бічної панелі" aria-orientation="vertical" tabindex="0"
+          title="Перетягніть, щоб змінити ширину. Подвійний клік повертає стандартну ширину"></div>
 
         <section class="note-stage">
           <header class="editor-toolbar">
             <div class="editor-toolbar__meta">
-              <button class="sidebar-toggle" type="button" data-sidebar-toggle aria-controls="notes-sidebar"></button>
-              <button class="icon-button mobile-back" type="button" aria-label="Назад до списку"></button>
-              <span class="updated-label"></span>
-              <span class="save-label" aria-live="polite"></span>
+              <button class="quiet-control sidebar-toggle" type="button" data-sidebar-toggle aria-controls="notes-sidebar"></button>
+              <button class="quiet-control mobile-back" type="button" aria-label="Назад до списку"></button>
+              <div class="markdown-toolbar" data-markdown-toolbar role="group" aria-label="Форматування Markdown" hidden>
+                <div class="format-picker">
+                  <button class="quiet-control format-trigger" type="button" aria-label="Формат тексту" title="Формат тексту" aria-controls="format-menu" aria-expanded="false">Aa</button>
+                  <div class="popover format-menu" id="format-menu" hidden>
+                    <button type="button" data-md-command="heading" data-level="1">Заголовок 1</button>
+                    <button type="button" data-md-command="heading" data-level="2">Заголовок 2</button>
+                    <button type="button" data-md-command="heading" data-level="3">Заголовок 3</button>
+                    <hr />
+                    <button type="button" data-md-command="bullet-list">Маркований список</button>
+                    <button type="button" data-md-command="ordered-list">Нумерований список</button>
+                    <button type="button" data-md-command="blockquote">Цитата</button>
+                    <button type="button" data-md-command="inline-code">Код у рядку</button>
+                    <button type="button" data-md-command="code-block">Блок коду</button>
+                  </div>
+                </div>
+                <button class="quiet-control" type="button" data-md-command="bold" aria-label="Жирний текст" title="Жирний текст (Ctrl+B)"></button>
+                <button class="quiet-control" type="button" data-md-command="italic" aria-label="Курсив" title="Курсив (Ctrl+I)"></button>
+                <button class="quiet-control" type="button" data-md-command="task-list" aria-label="Список завдань" title="Список завдань"></button>
+                <button class="quiet-control" type="button" data-md-command="link" aria-label="Посилання" title="Посилання (Ctrl+K)"></button>
+              </div>
             </div>
 
             <div class="editor-toolbar__actions">
-              <button class="icon-button pin-button" type="button"></button>
-              <button class="icon-button archive-button" type="button"></button>
-              <button class="icon-button icon-button--danger delete-button" type="button" aria-label="Видалити нотатку"></button>
+              <span class="save-label" role="status" aria-live="polite"><span></span></span>
+              <div class="note-actions">
+                <button class="quiet-control note-actions__trigger" type="button" aria-label="Дії нотатки" aria-haspopup="menu" aria-expanded="false"></button>
+                <div class="popover note-actions__menu" role="menu" hidden>
+                  <button class="note-actions__item pin-button" type="button" role="menuitem"></button>
+                  <button class="note-actions__item archive-button" type="button" role="menuitem"></button>
+                  <hr />
+                  <button class="note-actions__item note-actions__item--danger delete-button" type="button" role="menuitem">Видалити нотатку</button>
+                </div>
+              </div>
 
               <div class="account">
-                <button class="account__trigger" type="button" aria-label="Меню акаунта" aria-haspopup="menu" aria-expanded="false">
+                <button class="quiet-control quiet-control--avatar account__trigger" type="button" aria-label="Меню акаунта" aria-haspopup="menu" aria-expanded="false">
                   <span class="account__avatar"></span>
                 </button>
-                <div class="account__popover" role="menu" hidden>
+                <div class="popover account__popover" role="menu" hidden>
                   <div class="account__identity">
                     <span class="account__avatar account__avatar--large"></span>
                     <span><strong></strong><small>Majom ID</small></span>
@@ -183,26 +142,11 @@ export class NotesWorkspace {
             </div>
 
             <div class="editor-content" hidden>
-              <div class="editor-scroll">
-                <div class="editor-document">
-                  <div class="markdown-toolbar" data-markdown-toolbar role="toolbar" aria-label="Форматування Markdown">
-                    <button type="button" data-md-command="heading" data-level="2" aria-label="Заголовок другого рівня" title="Заголовок другого рівня">H2</button>
-                    <button type="button" data-md-command="bold" aria-label="Жирний текст" title="Жирний текст (Ctrl+B)"><strong>B</strong></button>
-                    <button type="button" data-md-command="italic" aria-label="Курсив" title="Курсив (Ctrl+I)"><em>I</em></button>
-                    <button type="button" data-md-command="inline-code" aria-label="Код у рядку" title="Код у рядку">&lt;/&gt;</button>
-                    <span class="markdown-toolbar__separator" aria-hidden="true"></span>
-                    <button type="button" data-md-command="bullet-list" aria-label="Маркований список" title="Маркований список">•</button>
-                    <button type="button" data-md-command="ordered-list" aria-label="Нумерований список" title="Нумерований список">1.</button>
-                    <button type="button" data-md-command="task-list" aria-label="Список завдань" title="Список завдань">☑</button>
-                    <button type="button" data-md-command="blockquote" aria-label="Цитата" title="Цитата">❯</button>
-                    <span class="markdown-toolbar__separator" aria-hidden="true"></span>
-                    <button type="button" data-md-command="link" aria-label="Посилання" title="Посилання (Ctrl+K)">↗</button>
-                    <button type="button" data-md-command="code-block" aria-label="Блок коду" title="Блок коду">{ }</button>
-                  </div>
-                  <input class="title-input" type="text" placeholder="Назва нотатки" maxlength="200" />
-                  <div class="body-host"></div>
-                </div>
-              </div>
+              <article class="editor-document">
+                <div class="updated-label"></div>
+                <textarea class="title-input" rows="1" maxlength="200" aria-label="Назва нотатки" placeholder="Назва нотатки"></textarea>
+                <div class="body-host"></div>
+              </article>
             </div>
           </main>
         </section>
@@ -213,6 +157,14 @@ export class NotesWorkspace {
     `;
 
     this.captureElements();
+    this.sidebar = new NotesSidebar(this.required('.sidebar'), this.store, {
+      onCreate: () => void this.createNote(),
+      onSelect: () => {
+        this.mobileView = 'editor';
+        this.syncMobileView();
+      },
+    });
+    this.disposeResize = bindSidebarResize(this.shell, this.required('.sidebar-resizer'));
     this.decorateStaticElements();
     this.bindEvents();
     this.disposeStore = this.store.subscribe((state) => this.render(state));
@@ -225,6 +177,10 @@ export class NotesWorkspace {
     this.bodyEditor?.destroy();
     this.bodyEditor = null;
     this.confirmDialog.destroy();
+    this.titleObserver?.disconnect();
+    this.previous = null;
+    this.disposeResize?.();
+    this.renderedNoteId = null;
     if (this.toastTimer) clearTimeout(this.toastTimer);
     document.removeEventListener('click', this.handleDocumentClick);
     document.removeEventListener('keydown', this.handleKeyDown);
@@ -236,15 +192,8 @@ export class NotesWorkspace {
 
   private captureElements(): void {
     this.shell = this.required('.notes-shell');
-    this.listHost = this.required('.notes-list');
-    this.listStatus = this.required('.list-status');
-    this.searchInput = this.required('.search-field input');
-    this.activeTab = this.required('[data-tab="active"]');
-    this.archivedTab = this.required('[data-tab="archived"]');
-    this.activeCount = this.required('[data-active-count]');
-    this.archivedCount = this.required('[data-archived-count]');
-    this.createButton = this.required('[data-create]');
-    this.mobileCreateButton = this.required('[data-mobile-create]');
+    this.formatTrigger = this.required('.format-trigger');
+    this.formatMenu = this.required('.format-menu');
     this.mobileBackButton = this.required('.mobile-back');
     this.sidebarToggle = this.required('[data-sidebar-toggle]');
     this.editorContent = this.required('.editor-content');
@@ -257,6 +206,8 @@ export class NotesWorkspace {
     this.pinButton = this.required('.pin-button');
     this.archiveButton = this.required('.archive-button');
     this.deleteButton = this.required('.delete-button');
+    this.noteActionsTrigger = this.required('.note-actions__trigger');
+    this.noteActionsMenu = this.required('.note-actions__menu');
     this.retryButton = this.required('.retry-button');
     this.accountTrigger = this.required('.account__trigger');
     this.accountPopover = this.required('.account__popover');
@@ -264,13 +215,16 @@ export class NotesWorkspace {
   }
 
   private decorateStaticElements(): void {
-    this.required('[data-brand-icon]').appendChild(createIcon('document', 19));
-    this.required('[data-create-icon]').appendChild(createIcon('plus', 18));
-    this.required('[data-search-icon]').appendChild(createIcon('search', 17));
-    this.required('[data-mobile-create-icon]').appendChild(createIcon('plus', 18));
+    this.formatTrigger.append(createIcon('chevron', 14));
+    this.saveLabel.prepend(createIcon('check', 16));
+    this.required('[data-md-command="bold"]').append(createIcon('bold', 18));
+    this.required('[data-md-command="italic"]').append(createIcon('italic', 18));
+    this.required('[data-md-command="task-list"]').append(createIcon('task', 18));
+    this.required('[data-md-command="link"]').append(createIcon('link', 18));
     this.required('[data-empty-icon]').appendChild(createIcon('document', 24));
     setButtonIcon(this.mobileBackButton, 'back', 'Назад до списку');
-    setButtonIcon(this.deleteButton, 'trash', 'Видалити нотатку');
+    setButtonIcon(this.noteActionsTrigger, 'menu', 'Дії нотатки');
+    this.setNoteAction(this.deleteButton, 'trash', 'Видалити нотатку');
     this.syncSidebarState(false);
 
     const initial = this.options.user.email.trim().charAt(0).toUpperCase() || 'M';
@@ -285,29 +239,47 @@ export class NotesWorkspace {
       this.sidebarCollapsed = !this.sidebarCollapsed;
       this.syncSidebarState();
     });
-    this.createButton.addEventListener('click', () => void this.createNote());
-    this.mobileCreateButton.addEventListener('click', () => void this.createNote());
     this.required<HTMLButtonElement>('[data-empty-create]').addEventListener(
       'click',
       () => void this.createNote(),
     );
-    this.searchInput.addEventListener('input', () => {
-      this.store.setSearch(this.searchInput.value);
-    });
-    this.activeTab.addEventListener('click', () => this.store.setListMode('active'));
-    this.archivedTab.addEventListener('click', () =>
-      this.store.setListMode('archived'),
-    );
-    this.mobileBackButton.addEventListener('click', () => {
-      void this.store.flush();
+    this.mobileBackButton.addEventListener('click', async () => {
+      if (!(await this.store.flush())) return;
       this.mobileView = 'list';
       this.syncMobileView();
     });
+    if (!window.CSS?.supports('field-sizing', 'content') && window.ResizeObserver) {
+      let width = 0;
+      this.titleObserver = new ResizeObserver(([entry]) => {
+        if (entry.contentRect.width === width) return;
+        width = entry.contentRect.width;
+        this.resizeTitle();
+      });
+      this.titleObserver.observe(this.titleInput);
+    }
+    this.titleInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      this.bodyEditor?.focus();
+    });
     this.titleInput.addEventListener('input', () => {
+      const field = this.titleInput;
+      if (field.value.includes('\n')) {
+        const caret = field.selectionStart;
+        field.value = field.value.replace(/\n/g, ' ');
+        field.setSelectionRange(caret, caret);
+      }
+      this.resizeTitle();
       this.store.updateDraft({ title: this.titleInput.value });
     });
-    this.markdownToolbar.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
+    this.formatTrigger.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.setNoteActionsOpen(false);
+      this.setAccountMenuOpen(false);
+      this.setFormatOpen(this.formatMenu.hidden);
+    });
+    this.markdownToolbar.addEventListener('mousedown', (event) => {
+      if ((event.target as Element).closest('[data-md-command]')) event.preventDefault();
     });
     this.markdownToolbar.addEventListener('click', (event) => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>(
@@ -317,15 +289,28 @@ export class NotesWorkspace {
       const command = this.getToolbarCommand(button);
       if (command) this.bodyEditor.executeCommand(command);
     });
+    this.noteActionsTrigger.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.setFormatOpen(false);
+      this.setAccountMenuOpen(false);
+      this.setNoteActionsOpen(!this.noteActionsOpen);
+    });
     this.pinButton.addEventListener('click', () => void this.store.togglePin());
-    this.archiveButton.addEventListener('click', () =>
-      void this.store.toggleArchive(),
-    );
+    this.archiveButton.addEventListener('click', async () => {
+      const current = this.store.snapshot.currentNote;
+      await this.store.toggleArchive();
+      if (current?.id !== this.store.snapshot.currentNote?.id) {
+        this.mobileView = 'list';
+        this.syncMobileView();
+      }
+    });
     this.deleteButton.addEventListener('click', () => void this.deleteCurrent());
     this.retryButton.addEventListener('click', () => void this.store.reload());
 
     this.accountTrigger.addEventListener('click', (event) => {
       event.stopPropagation();
+      this.setFormatOpen(false);
+      this.setNoteActionsOpen(false);
       this.setAccountMenuOpen(!this.accountMenuOpen);
     });
     this.required<HTMLButtonElement>('[data-switch-account]').addEventListener(
@@ -342,145 +327,76 @@ export class NotesWorkspace {
   }
 
   private render(state: Readonly<NotesState>): void {
-    this.syncMobileView();
-    this.activeCount.textContent = String(state.summary.active);
-    this.archivedCount.textContent = String(state.summary.archived);
-    this.activeTab.setAttribute(
-      'aria-selected',
-      String(state.listMode === 'active'),
-    );
-    this.archivedTab.setAttribute(
-      'aria-selected',
-      String(state.listMode === 'archived'),
-    );
-    if (this.searchInput.value !== state.search) this.searchInput.value = state.search;
-
-    this.renderList(state);
+    this.sidebar.render(state, this.previous);
     this.renderEditor(state);
     this.renderErrors(state);
-  }
-
-  private renderList(state: Readonly<NotesState>): void {
-    this.listHost.replaceChildren();
-    const notes = this.store.visibleNotes();
-    this.listStatus.textContent = '';
-
-    if (state.loading && notes.length === 0) {
-      this.listStatus.textContent = 'Завантажуємо нотатки…';
-      return;
-    }
-    if (state.loadError && notes.length === 0) {
-      this.listStatus.textContent = state.loadError;
-      return;
-    }
-    if (notes.length === 0) {
-      this.listStatus.textContent = state.search.trim()
-        ? 'За цим пошуком нотаток не знайдено.'
-        : state.listMode === 'active'
-          ? 'Активних нотаток поки немає.'
-          : 'Архівних нотаток немає.';
-      return;
-    }
-
-    notes.forEach((note) => {
-      const selected = note.id === state.currentNote?.id;
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = `note-row${selected ? ' is-selected' : ''}`;
-      row.setAttribute('role', 'listitem');
-      row.setAttribute('aria-current', selected ? 'true' : 'false');
-
-      const copy = document.createElement('span');
-      copy.className = 'note-row__copy';
-      const title = document.createElement('strong');
-      title.textContent = noteTitle(
-        note,
-        selected ? state.draftTitle : undefined,
-      );
-      const snippet = document.createElement('span');
-      snippet.textContent =
-        createNotesSnippet(selected ? state.draftBody : note.body) ||
-        'Порожня нотатка';
-      copy.append(title, snippet);
-      row.appendChild(copy);
-
-      if (note.is_pinned) {
-        const pinned = document.createElement('span');
-        pinned.className = 'note-row__pin';
-        pinned.title = 'Закріплено';
-        pinned.appendChild(createIcon('bookmark', 15));
-        row.appendChild(pinned);
-      }
-
-      const date = document.createElement('time');
-      date.className = 'note-row__date';
-      date.dateTime = note.updated_at;
-      date.textContent = formatNoteListDate(note.updated_at);
-      row.appendChild(date);
-
-      row.addEventListener('click', async () => {
-        if (await this.store.selectNote(note.id)) {
-          this.mobileView = 'editor';
-          this.syncMobileView();
-        }
-      });
-      this.listHost.appendChild(row);
-    });
+    this.previous = state;
   }
 
   private renderEditor(state: Readonly<NotesState>): void {
     const note = state.currentNote;
-    const hasNote = note !== null;
-    this.editorEmpty.hidden = note !== null;
-    this.editorContent.hidden = note === null;
-    this.pinButton.hidden = !hasNote;
-    this.archiveButton.hidden = !hasNote;
-    this.deleteButton.hidden = !hasNote;
-    this.createButton.disabled = state.creating;
-    this.mobileCreateButton.disabled = state.creating;
-    if (!note) {
-      this.updatedLabel.textContent = '';
-      this.saveLabel.textContent = '';
+    const prev = this.previous;
+    const changed = this.renderedNoteId !== (note?.id ?? null);
+    if (prev?.creating !== state.creating || prev?.actionPending !== state.actionPending) {
+      const busy = state.actionPending || state.creating;
+      this.required<HTMLButtonElement>('[data-empty-create]').disabled = busy;
+      this.editorContent.inert = busy;
+      this.noteActionsTrigger.disabled = busy;
+      this.markdownToolbar.inert = busy;
+    }
+    if (!prev || changed) {
+      this.editorEmpty.hidden = !!note;
+      this.editorContent.hidden = !note;
+      this.markdownToolbar.hidden = !note;
+      this.saveLabel.hidden = !note;
+      this.noteActionsTrigger.hidden = !note;
+      this.setNoteActionsOpen(false);
+      this.setFormatOpen(false);
       this.destroyBodyEditor();
-      if (this.mobileView === 'editor') {
-        this.mobileView = 'list';
-        this.syncMobileView();
-      }
+      this.editorContent.scrollTop = 0;
+    }
+    if (!note) {
+      this.editorEmpty.hidden = state.loading;
+      const emptyArchive = state.listMode === 'archived' && !state.search.trim();
+      this.editorEmpty.querySelector('h2')!.textContent = emptyArchive ? 'Архів порожній' : 'Оберіть нотатку';
+      this.editorEmpty.querySelector('p')!.textContent = emptyArchive
+        ? 'Тут з’являться архівовані нотатки.'
+        : state.listMode === 'archived' ? 'Змініть запит або поверніться до нотаток.'
+          : 'Виберіть нотатку зі списку або створіть нову.';
+      this.required('[data-empty-create]').hidden = state.listMode === 'archived';
+      this.mobileView = 'list';
+      this.syncMobileView();
       return;
     }
-
     if (this.titleInput.value !== state.draftTitle) {
       this.titleInput.value = state.draftTitle;
+      this.resizeTitle();
     }
-    this.updatedLabel.textContent = `Оновлено ${formatUpdatedAt(note.updated_at)}`;
-    this.saveLabel.textContent = this.saveStateLabel(state.saveState);
-    this.saveLabel.dataset.state = state.saveState;
+    if (changed || prev?.currentNote !== note || prev?.search !== state.search || prev?.loading !== state.loading) {
+      const outsideSearch = state.search.trim() && !state.loading && !this.sidebar.hasNote(note.id);
+      const context = outsideSearch ? 'Поза результатами пошуку' : note.status === 'archived' ? 'Архів' : '';
+      this.updatedLabel.textContent = [context, formatUpdatedAt(note.updated_at)].filter(Boolean).join(' · ');
+    }
+    if (changed || prev?.currentNote !== note) {
+      this.setNoteAction(this.pinButton, 'pin', note.is_pinned ? 'Відкріпити' : 'Закріпити');
+      this.setNoteAction(this.archiveButton, note.status === 'archived' ? 'unarchive' : 'archive',
+        note.status === 'archived' ? 'Повернути з архіву' : 'Архівувати');
+    }
+    if (changed || state.saveState !== prev?.saveState) {
+      const label = this.saveStateLabel(state.saveState);
+      this.saveLabel.querySelector('span')!.textContent = label;
+      this.saveLabel.title = label;
+      this.saveLabel.dataset.state = state.saveState;
+    }
 
-    const disabled = state.actionPending;
-    this.pinButton.disabled = disabled;
-    this.archiveButton.disabled = disabled;
-    this.deleteButton.disabled = disabled;
-    setButtonIcon(
-      this.pinButton,
-      'bookmark',
-      note.is_pinned ? 'Відкріпити нотатку' : 'Закріпити нотатку',
-    );
-    this.pinButton.classList.toggle('is-active', note.is_pinned);
-    setButtonIcon(
-      this.archiveButton,
-      note.status === 'archived' ? 'unarchive' : 'archive',
-      note.status === 'archived' ? 'Повернути з архіву' : 'Архівувати нотатку',
-    );
-
-    if (this.renderedNoteId !== note.id || !this.bodyEditor) {
-      this.destroyBodyEditor();
+    if (!this.bodyEditor) {
       this.renderedNoteId = note.id;
       this.bodyEditor = createNotesBodyEditor({
         value: state.draftBody,
         onChange: (body) => this.store.updateDraft({ body }),
       });
       this.bodyEditor.mount(this.bodyHost);
-    } else if (this.bodyEditor.getValue() !== state.draftBody) {
+    } else if (state.draftBody !== prev?.draftBody && this.bodyEditor.getValue() !== state.draftBody) {
       this.bodyEditor.setValue(state.draftBody);
     }
   }
@@ -515,7 +431,7 @@ export class NotesWorkspace {
     const state = this.store.snapshot;
     if (!state.currentNote) return;
     const confirmed = await this.confirmDialog.open(
-      noteTitle(state.currentNote, state.draftTitle),
+      state.draftTitle.trim() || 'Нотатка без назви',
     );
     if (!confirmed) return;
     const deleted = await this.store.deleteCurrentNote();
@@ -528,15 +444,13 @@ export class NotesWorkspace {
   private saveStateLabel(state: NotesState['saveState']): string {
     switch (state) {
       case 'queued':
-        return 'Очікує збереження';
       case 'saving':
         return 'Зберігаємо…';
+      case 'idle':
       case 'saved':
         return 'Збережено';
       case 'error':
         return 'Не збережено';
-      default:
-        return '';
     }
   }
 
@@ -547,7 +461,7 @@ export class NotesWorkspace {
     this.bodyHost?.replaceChildren();
   }
 
-  private getToolbarCommand(button: HTMLButtonElement): InkstoneCommand | null {
+  private getToolbarCommand(button: HTMLButtonElement): MarkdownCommand | null {
     const type = button.dataset.mdCommand;
     switch (type) {
       case 'heading': {
@@ -571,6 +485,15 @@ export class NotesWorkspace {
     }
   }
 
+  private setNoteAction(
+    button: HTMLButtonElement,
+    icon: IconName,
+    label: string,
+  ): void {
+    button.replaceChildren(createIcon(icon, 16), document.createTextNode(label));
+    button.setAttribute('aria-label', label);
+  }
+
   private syncMobileView(): void {
     this.shell.dataset.mobileView = this.mobileView;
   }
@@ -583,7 +506,7 @@ export class NotesWorkspace {
     );
     setButtonIcon(
       this.sidebarToggle,
-      this.sidebarCollapsed ? 'expand' : 'collapse',
+      'sidebar',
       this.sidebarCollapsed
         ? 'Розгорнути бічну панель'
         : 'Згорнути бічну панель',
@@ -599,17 +522,46 @@ export class NotesWorkspace {
     }
   }
 
+  private resizeTitle(): void {
+    if (!this.titleObserver || !this.titleInput.clientWidth) return;
+    this.titleInput.style.height = 'auto';
+    this.titleInput.style.height = this.titleInput.scrollHeight + 'px';
+  }
+
+  private setFormatOpen(open: boolean): void {
+    this.formatMenu.hidden = !open;
+    this.formatTrigger.setAttribute('aria-expanded', String(open));
+  }
+
   private setAccountMenuOpen(open: boolean): void {
     this.accountMenuOpen = open;
     this.accountPopover.hidden = !open;
     this.accountTrigger.setAttribute('aria-expanded', String(open));
   }
 
+  private setNoteActionsOpen(open: boolean): void {
+    this.noteActionsOpen = open;
+    this.noteActionsMenu.hidden = !open;
+    this.noteActionsTrigger.setAttribute('aria-expanded', String(open));
+  }
+
   private readonly handleDocumentClick = (): void => {
+    if (!this.formatMenu.hidden) this.setFormatOpen(false);
     if (this.accountMenuOpen) this.setAccountMenuOpen(false);
+    if (this.noteActionsOpen) this.setNoteActionsOpen(false);
   };
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape' && !this.formatMenu.hidden) {
+      this.setFormatOpen(false);
+      this.formatTrigger.focus();
+      return;
+    }
+    if (event.key === 'Escape' && this.noteActionsOpen) {
+      this.setNoteActionsOpen(false);
+      this.noteActionsTrigger.focus();
+      return;
+    }
     if (event.key === 'Escape' && this.accountMenuOpen) {
       this.setAccountMenuOpen(false);
       this.accountTrigger.focus();

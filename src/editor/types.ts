@@ -1,4 +1,4 @@
-export type InkstoneCommand =
+export type MarkdownCommand =
   | { type: 'bold' }
   | { type: 'italic' }
   | { type: 'inline-code' }
@@ -9,3 +9,13 @@ export type InkstoneCommand =
   | { type: 'blockquote' }
   | { type: 'code-block'; language?: string }
   | { type: 'link'; href?: string };
+
+export type NotesEditorHandle = {
+  readonly element: HTMLElement;
+  mount(host: HTMLElement): void;
+  destroy(): void;
+  focus(): void;
+  getValue(): string;
+  setValue(value: string): void;
+  executeCommand(command: MarkdownCommand): void;
+};

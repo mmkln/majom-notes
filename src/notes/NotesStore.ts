@@ -1,19 +1,6 @@
 import type { NotesApiClient } from './NotesApiClient.ts';
 import { DraftStorage, type DraftRepository, type StoredDraft } from './DraftStorage.ts';
-import type {
-  Note,
-  NoteListMode,
-  NoteSummary,
-  NotesState,
-} from './types.ts';
-
-const EMPTY_SUMMARY: NoteSummary = {
-  total: 0,
-  active: 0,
-  archived: 0,
-  pinned: 0,
-  pinned_active: 0,
-};
+import type { Note, NoteListMode, NotesState } from './types.ts';
 
 type Listener = (state: Readonly<NotesState>) => void;
 
@@ -33,7 +20,6 @@ export class NotesStore {
   private state: NotesState = {
     activeNotes: [],
     archivedNotes: [],
-    summary: EMPTY_SUMMARY,
     currentNote: null,
     draftTitle: '',
     draftBody: '',
@@ -47,10 +33,12 @@ export class NotesStore {
     mutationError: null,
   };
   private readonly listeners = new Set<Listener>();
+  private readonly lastView: Partial<Record<NoteListMode, Pick<NotesState, 'currentNote' | 'search'>>> = {};
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private savePromise: Promise<boolean> | null = null;
   private loadVersion = 0;
+  private navigationVersion = 0;
   private editVersion = 0;
   private savedVersion = 0;
 
@@ -84,23 +72,22 @@ export class NotesStore {
     this.patch({ loading: true, loadError: null });
     try {
       const search = this.state.search;
-      const [active, archived, summary] = await Promise.all([
+      const [active, archived] = await Promise.all([
         this.loadAllNotes('active', search),
         this.loadAllNotes('archived', search),
-        this.api.summary(),
       ]);
       if (version !== this.loadVersion) return;
 
       const activeNotes = sortNotes(active);
       const archivedNotes = sortNotes(archived);
+      const visible = this.state.listMode === 'active' ? activeNotes : archivedNotes;
       let currentNote = this.state.currentNote;
       if (!currentNote) {
-        currentNote = activeNotes[0] ?? archivedNotes[0] ?? null;
+        currentNote = visible[0] ?? null;
       } else if (this.editVersion === this.savedVersion) {
-        currentNote =
-          [...activeNotes, ...archivedNotes].find(
-            (note) => note.id === currentNote?.id,
-          ) ?? currentNote;
+        const match = visible.find((note) => note.id === currentNote?.id);
+        // Filtering the list must not replace the open document.
+        currentNote = match ?? (search.trim() ? currentNote : visible[0] ?? null);
       }
 
       const shouldLoadDraft =
@@ -114,7 +101,6 @@ export class NotesStore {
         ...this.state,
         activeNotes,
         archivedNotes,
-        summary,
         currentNote,
         draftTitle: recoveredDraft
           ? recoveredDraft.title
@@ -144,13 +130,38 @@ export class NotesStore {
     }
   }
 
-  public setListMode(mode: NoteListMode): void {
-    if (mode === this.state.listMode) return;
-    this.patch({ listMode: mode });
+  public async setListMode(mode: NoteListMode): Promise<void> {
+    const version = ++this.navigationVersion;
+    if (mode === this.state.listMode || this.state.actionPending || this.state.creating) return;
+    if (!(await this.flush()) || version !== this.navigationVersion) return;
+    const { currentNote, listMode, search } = this.state;
+    this.lastView[listMode] = { currentNote, search };
+    const previous = this.lastView[mode];
+    delete this.lastView[mode];
+    const nextSearch = previous?.search ?? '';
+    const lastNote = previous?.currentNote ?? null;
+    if (nextSearch !== search) {
+      // Both lists come from the same server-side search. Never display the old results.
+      if (this.searchTimer) clearTimeout(this.searchTimer);
+      this.searchTimer = null;
+      this.state = {
+        ...this.state, search: nextSearch, loading: true, loadError: null,
+        activeNotes: [], archivedNotes: [],
+      };
+      this.setCurrentNote(lastNote, mode);
+      await this.reload();
+      return;
+    }
+    const notes = mode === 'active' ? this.state.activeNotes : this.state.archivedNotes;
+    const selected = notes.find(note => note.id === lastNote?.id);
+    // A search can leave the open document outside the filtered list.
+    const fallback = search.trim() ? lastNote : null;
+    this.setCurrentNote(this.state.loading ? lastNote : selected ?? fallback ?? notes[0] ?? null, mode);
   }
 
   public setSearch(search: string): void {
-    this.patch({ search });
+    this.loadVersion++;
+    this.patch({ search, loading: true });
     if (this.searchTimer) clearTimeout(this.searchTimer);
     this.searchTimer = setTimeout(() => {
       this.searchTimer = null;
@@ -159,9 +170,11 @@ export class NotesStore {
   }
 
   public async selectNote(noteId: string): Promise<boolean> {
+    const version = ++this.navigationVersion;
+    if (this.state.actionPending || this.state.creating) return false;
     if (this.state.currentNote?.id === noteId) return true;
-    if (!(await this.flush())) return false;
-    const note = [...this.state.activeNotes, ...this.state.archivedNotes].find(
+    if (!(await this.flush()) || version !== this.navigationVersion) return false;
+    const note = this.visibleNotes().find(
       (item) => item.id === noteId,
     );
     if (!note) return false;
@@ -170,7 +183,9 @@ export class NotesStore {
   }
 
   public async createNote(): Promise<Note | null> {
-    if (this.state.creating || !(await this.flush())) return null;
+    const version = ++this.navigationVersion;
+    if (this.state.creating || this.state.actionPending || !(await this.flush()) ||
+        version !== this.navigationVersion) return null;
     this.patch({ creating: true, mutationError: null });
     try {
       const note = await this.api.create({
@@ -180,17 +195,22 @@ export class NotesStore {
         is_pinned: false,
         meta: {},
       });
+      const filtered = !!this.state.search;
+      if (this.state.listMode === 'archived') {
+        this.lastView.archived = { currentNote: this.state.currentNote, search: this.state.search };
+        delete this.lastView.active;
+      }
       this.state = {
         ...this.state,
+        search: '',
         activeNotes: sortNotes([...this.state.activeNotes, note]),
-        summary: {
-          ...this.state.summary,
-          total: this.state.summary.total + 1,
-          active: this.state.summary.active + 1,
-        },
         creating: false,
       };
-      this.setCurrentNote(note);
+      this.setCurrentNote(note, 'active');
+      if (filtered) {
+        if (this.searchTimer) clearTimeout(this.searchTimer);
+        void this.reload();
+      }
       return note;
     } catch (error) {
       console.error('Failed to create note.', error);
@@ -264,7 +284,8 @@ export class NotesStore {
 
   public async deleteCurrentNote(): Promise<boolean> {
     const note = this.state.currentNote;
-    if (!note || this.state.actionPending) return false;
+    if (!note || this.state.actionPending || !(await this.flush())) return false;
+    this.navigationVersion++;
     this.patch({ actionPending: true, mutationError: null });
     try {
       await this.api.delete(note.id);
@@ -278,35 +299,10 @@ export class NotesStore {
         ...this.state,
         activeNotes,
         archivedNotes,
-        summary: {
-          total: Math.max(0, this.state.summary.total - 1),
-          active: Math.max(
-            0,
-            this.state.summary.active - (note.status === 'active' ? 1 : 0),
-          ),
-          archived: Math.max(
-            0,
-            this.state.summary.archived - (note.status === 'archived' ? 1 : 0),
-          ),
-          pinned: Math.max(
-            0,
-            this.state.summary.pinned - (note.is_pinned ? 1 : 0),
-          ),
-          pinned_active: Math.max(
-            0,
-            this.state.summary.pinned_active -
-              (note.is_pinned && note.status === 'active' ? 1 : 0),
-          ),
-        },
         actionPending: false,
       };
       this.draftStorage.remove(note.id);
-      const fallback =
-        (this.state.listMode === 'active' ? activeNotes[0] : archivedNotes[0]) ??
-        activeNotes[0] ??
-        archivedNotes[0] ??
-        null;
-      this.setCurrentNote(fallback);
+      this.setCurrentNote(this.visibleNotes()[0] ?? null);
       return true;
     } catch (error) {
       console.error('Failed to delete note.', error);
@@ -369,12 +365,12 @@ export class NotesStore {
     request: () => Promise<Note>,
     errorMessage: string,
   ): Promise<void> {
+    this.navigationVersion++;
     this.patch({ actionPending: true, mutationError: null });
     try {
       const updated = await request();
       this.replaceNote(updated);
       this.patch({ actionPending: false });
-      void this.reloadSummary();
     } catch (error) {
       console.error('Failed to update note.', error);
       this.patch({ actionPending: false, mutationError: errorMessage });
@@ -388,8 +384,13 @@ export class NotesStore {
     const archivedNotes = this.state.archivedNotes.filter(
       (item) => item.id !== note.id,
     );
-    if (note.status === 'active') activeNotes.push(note);
-    else archivedNotes.push(note);
+    // Keep an open note excluded by a search out of the filtered results.
+    const wasListed = activeNotes.length !== this.state.activeNotes.length ||
+      archivedNotes.length !== this.state.archivedNotes.length;
+    if (!this.state.search.trim() || wasListed) {
+      if (note.status === 'active') activeNotes.push(note);
+      else archivedNotes.push(note);
+    }
 
     this.state = {
       ...this.state,
@@ -400,13 +401,18 @@ export class NotesStore {
           ? note
           : this.state.currentNote,
     };
-    this.emit();
+    if (this.state.currentNote && this.state.currentNote.status !== this.state.listMode) {
+      this.setCurrentNote(this.visibleNotes()[0] ?? null);
+    } else {
+      this.emit();
+    }
   }
 
-  private setCurrentNote(note: Note | null): void {
+  private setCurrentNote(note: Note | null, listMode = this.state.listMode): void {
     const recoveredDraft = note ? this.getRecoverableDraft(note) : null;
     this.state = {
       ...this.state,
+      listMode,
       currentNote: note,
       draftTitle: recoveredDraft?.title ?? note?.title ?? '',
       draftBody: recoveredDraft?.body ?? note?.body ?? '',
@@ -439,15 +445,6 @@ export class NotesStore {
       this.saveTimer = null;
       void this.flush();
     }, delay);
-  }
-
-  private async reloadSummary(): Promise<void> {
-    try {
-      const summary = await this.api.summary();
-      this.patch({ summary });
-    } catch (error) {
-      console.error('Failed to refresh note summary.', error);
-    }
   }
 
   private async loadAllNotes(

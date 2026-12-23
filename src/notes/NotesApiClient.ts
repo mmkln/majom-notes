@@ -4,7 +4,6 @@ import type {
   NoteCreatePayload,
   NotePatchPayload,
   NoteStatus,
-  NoteSummary,
   PaginatedResponse,
 } from './types.ts';
 
@@ -32,10 +31,6 @@ export class NotesApiClient {
     }
     const suffix = query.size > 0 ? `?${query.toString()}` : '';
     return this.auth.request(`/notes/${suffix}`);
-  }
-
-  public summary(): Promise<NoteSummary> {
-    return this.auth.request('/notes/summary/');
   }
 
   public create(payload: NoteCreatePayload): Promise<Note> {

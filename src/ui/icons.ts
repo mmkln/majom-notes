@@ -6,17 +6,21 @@ const ICON_PATHS = {
   bookmark: ['path:M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'],
   check: ['path:m20 6-11 11-5-5'],
   chevron: ['path:m6 9 6 6 6-6'],
-  collapse: ['path:m11 17-5-5 5-5', 'path:m18 17-5-5 5-5'],
+  sidebar: ['path:M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z', 'path:M9 4v16'],
+  compose: ['path:M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7', 'path:m17.5 3.5 3 3M9 15l.7-3L19 2.7a1.6 1.6 0 0 1 2.3 2.3L12 14.3z'],
+  pin: ['path:m14 3 7 7-2 1-4 3-.8 4.5-8.7-8.7 4.5-.8 3-4z', 'path:m10 14-7 7'],
+  task: ['path:M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z', 'path:m7 12 3.5 3.5L17 9'],
+  link: ['path:M10 13.5a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.6 1.6', 'path:M14 10.5A5 5 0 0 0 6.5 10l-3 3a5 5 0 0 0 7 7l1.6-1.6'],
+  bold: ['path:M7 4h6a4 4 0 0 1 0 8H7zm0 8h7a4 4 0 0 1 0 8H7z'],
+  italic: ['path:M11 4h8M5 20h8M15 4 9 20'],
   document: [
     'path:M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z',
     'path:M14 2v6h6',
     'path:M8 13h8',
     'path:M8 17h6',
   ],
-  expand: ['path:m6 17 5-5-5-5', 'path:m13 17 5-5-5-5'],
-  menu: ['circle:12,5,1', 'circle:12,12,1', 'circle:12,19,1'],
-  plus: ['path:M12 5v14', 'path:M5 12h14'],
-  search: ['circle:11,11,8', 'path:m21 21-4.35-4.35'],
+  menu: ['circle:4,12,1.8', 'circle:12,12,1.8', 'circle:20,12,1.8'],
+  search: ['path:M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Z', 'path:m15 15 6 6'],
   trash: [
     'path:M3 6h18',
     'path:M8 6V4h8v2',
@@ -36,7 +40,7 @@ export function createIcon(name: IconName, size = 18): SVGSVGElement {
   svg.setAttribute('height', String(size));
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-width', name === 'bold' ? '3' : '1.8');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('aria-hidden', 'true');

@@ -1,9 +1,4 @@
 export {
-  createInkstoneEditor,
-  type InkstoneEditorHandle,
-  type InkstoneEditorOptions,
-} from './InkstoneEditor.ts';
-export {
   createInkstoneMarkdownEngine,
   InkstoneMarkdownEngine,
   type InkstoneMarkdownBlock,
@@ -15,12 +10,6 @@ export {
   type InkstoneMarkdownSnippetItem,
 } from './InkstoneMarkdownEngine.ts';
 export {
-  createInkstoneMirrorRenderer,
-  InkstoneMirrorRenderer,
-  type InkstoneMirrorRenderOptions,
-  type InkstoneMirrorRendererProfile,
-} from './InkstoneMirrorRenderer.ts';
-export {
   handleBackspaceInList,
   handleEnterInList,
   indentListLine,
@@ -31,4 +20,3 @@ export {
   wrapSelectionAsLink,
   wrapSelectionInCodeFence,
 } from './markdownCommands.ts';
-export type { InkstoneCommand } from './InkstoneCommand.ts';

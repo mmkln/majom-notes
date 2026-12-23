@@ -1,0 +1,219 @@
+.editor-document {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 800px);
+  min-height: 100%;
+  margin-inline: auto;
+  padding: 30px clamp(24px, 6cqi, 48px) 72px;
+  color: var(--text-primary);
+}
+
+.updated-label {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+.title-input {
+  width: 100%;
+  min-width: 0;
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+  flex: none;
+  overflow-wrap: anywhere;
+  margin: 16px 0 18px;
+  padding: 0 0 0.1em;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: clamp(32px, 6.4cqi, 36px);
+  font-weight: 700;
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+  caret-color: var(--accent);
+}
+
+.title-input:focus-visible,
+.notes-body-editor-host .cm-focused {
+  outline: none;
+}
+
+.title-input::placeholder,
+.cm-editor .cm-placeholder {
+  color: var(--text-tertiary);
+}
+
+/* Fill a short document while allowing long documents to size the scroll area. */
+.body-host,
+.notes-body-editor-host,
+.notes-body-editor-host .cm-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.cm-editor .cm-scroller {
+  flex: 1 0 auto;
+  height: auto;
+  font-family: var(--font-system);
+  font-size: 17px;
+  line-height: 1.6;
+  letter-spacing: -0.007em;
+}
+
+.cm-editor .cm-content {
+  align-self: stretch;
+  min-height: 4lh;
+  padding: 0;
+  caret-color: var(--accent);
+}
+
+.cm-editor .cm-content ::selection, .cm-editor .cm-content::selection {
+  background: #e0d7fa;
+}
+
+.cm-editor .cm-line {
+  padding: 0;
+}
+
+.cm-heading {
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.5;
+  font-size: 18px;
+}
+
+.cm-heading-1 {
+  font-size: 27px;
+}
+
+.cm-heading-2 {
+  font-size: 23px;
+  font-weight: 650;
+}
+
+.cm-heading-3 {
+  font-size: 20px;
+}
+
+.cm-strong {
+  font-weight: 700;
+}
+
+.cm-emphasis {
+  font-style: italic;
+}
+
+.cm-editor .cm-quote {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 18px;
+}
+
+.cm-note-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cm-list-marker {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.cm-strike, .cm-task-completed {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+
+.cm-task-box {
+  width: 18px;
+  height: 18px;
+  appearance: none;
+  border: 1.5px solid #96969d;
+  border-radius: 5px;
+  margin: 0 10px 0 0;
+  background: var(--surface-solid);
+  vertical-align: -3px;
+  cursor: pointer;
+}
+
+.cm-task-box:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.cm-task-box:checked::after {
+  content: "";
+  display: block;
+  width: 4px;
+  height: 9px;
+  margin: 1px auto;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.cm-task-box:hover {
+  border-color: var(--accent);
+}
+
+.cm-task-line {
+  line-height: 1.85;
+}
+
+@media (forced-colors: active) {
+  .cm-task-box {
+    appearance: auto;
+  }
+}
+
+.cm-inline-code, .cm-editor .cm-code-line {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 0.9em;
+  letter-spacing: normal;
+  background: var(--control-hover);
+}
+
+.cm-inline-code {
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.cm-editor .cm-code-line {
+  padding-inline: 14px;
+  line-height: 1.55;
+}
+
+.cm-code-info {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cm-code-first {
+  border-radius: 9px 9px 0 0;
+}
+
+.cm-code-last {
+  border-end-start-radius: 9px;
+  border-end-end-radius: 9px;
+}
+
+.cm-syntax {
+  color: var(--text-tertiary);
+  font-weight: 400;
+  text-decoration: none;
+}
+
+@container (max-width: 510px) {
+  .editor-document {
+    padding: 20px 20px 48px;
+  }
+
+  .title-input {
+    font-size: 30px;
+  }
+}

@@ -11,14 +11,6 @@ export type Note = {
   updated_at: string;
 };
 
-export type NoteSummary = {
-  total: number;
-  active: number;
-  archived: number;
-  pinned: number;
-  pinned_active: number;
-};
-
 export type PaginatedResponse<T> = {
   count: number;
   next: string | null;
@@ -40,7 +32,6 @@ export type SaveState = 'idle' | 'queued' | 'saving' | 'saved' | 'error';
 export type NotesState = {
   activeNotes: Note[];
   archivedNotes: Note[];
-  summary: NoteSummary;
   currentNote: Note | null;
   draftTitle: string;
   draftBody: string;

@@ -3,15 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DraftRepository, StoredDraft } from './DraftStorage.ts';
 import type { NoteListOptions, NotesApiClient } from './NotesApiClient.ts';
 import { NotesStore } from './NotesStore.ts';
-import type { Note, NoteSummary, PaginatedResponse } from './types.ts';
-
-const SUMMARY: NoteSummary = {
-  total: 2,
-  active: 1,
-  archived: 1,
-  pinned: 0,
-  pinned_active: 0,
-};
+import type { Note, PaginatedResponse } from './types.ts';
 
 function note(overrides: Partial<Note> = {}): Note {
   return {
@@ -40,7 +32,6 @@ function createApi(overrides: Partial<NotesApiClient> = {}): NotesApiClient {
           : [note()],
       ),
     ),
-    summary: vi.fn(async () => SUMMARY),
     create: vi.fn(async () => note()),
     patch: vi.fn(async (_id: string, payload: Partial<Note>) => note(payload)),
     delete: vi.fn(async () => undefined),
@@ -70,14 +61,15 @@ class MemoryDraftStorage implements DraftRepository {
 
 describe('NotesStore', () => {
   it('loads active and archived notes and selects the first active note', async () => {
-    const store = new NotesStore(createApi());
+    const api = createApi();
+    const store = new NotesStore(api);
 
     await store.initialize();
 
     expect(store.snapshot.activeNotes).toHaveLength(1);
     expect(store.snapshot.archivedNotes).toHaveLength(1);
     expect(store.snapshot.currentNote?.title).toBe('Перша нотатка');
-    expect(store.snapshot.summary).toEqual(SUMMARY);
+    expect(api.list).toHaveBeenCalledTimes(2);
   });
 
   it('loads every notes page instead of hiding notes after the first 100', async () => {
@@ -205,6 +197,138 @@ describe('NotesStore', () => {
     );
     expect(store.snapshot.activeNotes).toHaveLength(0);
     expect(store.snapshot.archivedNotes).toHaveLength(2);
+    expect(store.snapshot.currentNote).toBeNull();
+    await store.setListMode('archived');
     expect(store.snapshot.currentNote?.status).toBe('archived');
+  });
+
+  it('restores each selection without reloading when switching unfiltered lists', async () => {
+    const list = vi.fn(async ({ status }: NoteListOptions) => page([
+      note({ status, id: status + '-1' }),
+      note({ status, id: status + '-2' }),
+    ]));
+    const store = new NotesStore(createApi({ list }));
+    await store.initialize();
+    await store.selectNote('active-2');
+    await store.setListMode('archived');
+    await store.selectNote('archived-2');
+    await store.setListMode('active');
+    expect(store.snapshot.currentNote?.id).toBe('active-2');
+    await store.setListMode('archived');
+    expect(store.snapshot.currentNote?.id).toBe('archived-2');
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps archive search independent and cancels a pending search on navigation', async () => {
+    vi.useFakeTimers();
+    const list = vi.fn(async ({ status, search }: NoteListOptions) =>
+      page([note({ id: status + '-1', status, title: search || 'Усі' })]));
+    const store = new NotesStore(createApi({ list }));
+    try {
+      await store.initialize();
+      store.setSearch('плани');
+      await store.setListMode('archived');
+      expect(store.snapshot).toMatchObject({ search: '', draftTitle: 'Усі', listMode: 'archived' });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(list).toHaveBeenCalledTimes(4);
+      store.setSearch('зима');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(store.snapshot.draftTitle).toBe('зима');
+      await store.setListMode('active');
+      expect(store.snapshot).toMatchObject({ search: 'плани', draftTitle: 'плани' });
+      await store.setListMode('archived');
+      expect(store.snapshot).toMatchObject({ search: 'зима', draftTitle: 'зима' });
+    } finally {
+      store.destroy();
+      vi.useRealTimers();
+    }
+  });
+
+  it('restores a document outside the active search when returning from the archive', async () => {
+    vi.useFakeTimers();
+    const list = vi.fn(async ({ status, search }: NoteListOptions) => {
+      if (status === 'archived') return page([]);
+      const other = note({ id: 'other', title: 'Книжкова полиця' });
+      return page(search ? [other] : [note(), other]);
+    });
+    const store = new NotesStore(createApi({ list }));
+    try {
+      await store.initialize();
+      store.setSearch('полиця');
+      await vi.advanceTimersByTimeAsync(300);
+      await store.setListMode('archived');
+      expect(store.snapshot.currentNote).toBeNull();
+      await store.setListMode('active');
+      expect(store.snapshot.search).toBe('полиця');
+      expect(store.visibleNotes().map(item => item.id)).toEqual(['other']);
+      expect(store.snapshot.currentNote?.id).toBe(note().id);
+      expect(store.snapshot.draftBody).toBe(note().body);
+    } finally {
+      store.destroy();
+      vi.useRealTimers();
+    }
+  });
+
+  it('switches lists and drafts atomically after saving', async () => {
+    const api = createApi();
+    const store = new NotesStore(api);
+    await store.initialize();
+    store.updateDraft({ body: 'Нове значення' });
+    const selections: string[] = [];
+    store.subscribe(state => selections.push(state.listMode + '/' + state.currentNote?.status));
+    await store.setListMode('archived');
+    expect(api.patch).toHaveBeenCalledWith(note().id, expect.objectContaining({ body: 'Нове значення' }));
+    expect(store.snapshot.draftBody).toBe('Текст');
+    expect(new Set(selections)).toEqual(new Set(['active/active', 'archived/archived']));
+    await store.setListMode('active');
+    expect(store.snapshot.draftBody).toBe('Нове значення');
+  });
+
+  it('preserves the current draft and tab when a save fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const store = new NotesStore(createApi({ patch: vi.fn().mockRejectedValue(new Error('offline')) }));
+      await store.initialize();
+      store.updateDraft({ body: 'Чернетка' });
+      await store.setListMode('archived');
+      expect(store.snapshot).toMatchObject({
+        listMode: 'active', saveState: 'error', draftBody: 'Чернетка', currentNote: { id: note().id },
+      });
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('honors the last tab click while a save is in flight', async () => {
+    const store = new NotesStore(createApi());
+    await store.initialize();
+    store.updateDraft({ body: 'Чернетка' });
+    await Promise.all([store.setListMode('archived'), store.setListMode('active')]);
+    expect(store.snapshot.listMode).toBe('active');
+    expect(store.snapshot.draftBody).toBe('Чернетка');
+  });
+
+  it('keeps an empty tab empty after deletion, restore and initial load', async () => {
+    const store = new NotesStore(createApi());
+    await store.initialize();
+    await store.deleteCurrentNote();
+    expect(store.snapshot.currentNote).toBeNull();
+    await store.setListMode('archived');
+    expect(store.snapshot.currentNote?.status).toBe('archived');
+
+    const api = createApi({
+      list: vi.fn(async ({status}) => page(status === 'archived' ? [note({status})] : [])),
+      unarchive: vi.fn(async () => note()),
+    });
+    const onlyArchived = new NotesStore(api);
+    await onlyArchived.initialize();
+    expect(onlyArchived.snapshot.currentNote).toBeNull();
+    await onlyArchived.setListMode('archived');
+    await onlyArchived.toggleArchive();
+    expect(onlyArchived.snapshot.currentNote).toBeNull();
+    expect(onlyArchived.snapshot.draftBody).toBe('');
+    await onlyArchived.createNote();
+    expect(onlyArchived.snapshot.listMode).toBe('active');
+    expect(onlyArchived.snapshot.currentNote?.status).toBe('active');
   });
 });

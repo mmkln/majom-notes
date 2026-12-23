@@ -12,7 +12,8 @@
 }
 
 .brand__mark {
-  filter: drop-shadow(0 5px 9px rgba(88, 63, 170, 0.2));
+  width: 30px;
+  height: 30px;
 }
 
 .auth-card__mark,
