@@ -15,13 +15,9 @@
       <stop stop-color="#EEE9FF"/>
       <stop offset="1" stop-color="#C4B5FF"/>
     </linearGradient>
-    <mask id="page-cutout">
-      <rect width="128" height="128" fill="#000"/>
-      <path fill="#fff" d="M40 13h38l33 32v41c0 14-11 25-25 25H40c-14 0-24-11-24-25V39c0-14 10-26 24-26Z"/>
-      <path fill="#000" d="M40 111V61c0-3.8 4.3-5.8 7.2-3.4l16.3 14.5 16.4-14.5C82.7 55.2 87 57.2 87 61v50H40Z"/>
-    </mask>
   </defs>
-  <path fill="url(#page)" mask="url(#page-cutout)" d="M40 13h38l33 32v41c0 14-11 25-25 25H40c-14 0-24-11-24-25V39c0-14 10-26 24-26Z"/>
+  <path fill="url(#page)" d="M40 13h38l33 32v41c0 14-11 25-25 25H40c-14 0-24-11-24-25V39c0-14 10-26 24-26Z"/>
   <path fill="url(#fold)" d="M78 13v20c0 6.6 5.4 12 12 12h21L78 13Z"/>
+  <path fill="#fff" d="M40 111V61c0-3.8 4.3-5.8 7.2-3.4l16.3 14.5 16.4-14.5C82.7 55.2 87 57.2 87 61v50H40Z"/>
   <path fill="url(#inset)" d="M87 61 52 111h35V61Z"/>
 </svg>
