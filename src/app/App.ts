@@ -2,7 +2,6 @@ import type { AuthClient } from '../auth/AuthClient.ts';
 import type { NotesApiClient } from '../notes/NotesApiClient.ts';
 import { NotesStore } from '../notes/NotesStore.ts';
 import { NotesWorkspace } from '../notes/NotesWorkspace.ts';
-import { createIcon } from '../ui/icons.ts';
 
 export class App {
   private store: NotesStore | null = null;
@@ -15,7 +14,6 @@ export class App {
   ) {}
 
   public async start(): Promise<void> {
-    this.renderLoading();
     try {
       const authenticated = await this.auth.restore();
       if (authenticated && this.auth.currentUser) {
@@ -59,35 +57,26 @@ export class App {
     this.store = null;
   }
 
-  private renderLoading(): void {
-    this.root.innerHTML = `
-      <main class="auth-screen" aria-busy="true">
-        <div class="auth-card auth-card--loading">
-          <span class="loading-mark" aria-hidden="true"></span>
-          <p>Перевіряємо сесію Majom ID…</p>
-        </div>
-      </main>
-    `;
-  }
-
   private renderSignIn(errorMessage?: string): void {
     this.root.innerHTML = `
       <main class="auth-screen">
-        <section class="auth-card">
-          <div class="auth-card__mark"></div>
-          <p class="eyebrow">Majom</p>
-          <h1>Нотатки</h1>
-          <p class="auth-card__description">Особистий простір для думок, контексту й важливих деталей.</p>
-          <p class="auth-card__error" role="alert" ${errorMessage ? '' : 'hidden'}></p>
-          <button class="button button--primary button--block" type="button">Увійти через Majom ID</button>
-        </section>
+        <div class="sign-in">
+          <h1 class="sign-in__title">
+            <span class="brand__mark" aria-hidden="true"></span>Нотатки
+          </h1>
+          <p class="sign-in__error" role="alert" hidden></p>
+          <button class="sign-in__button" type="button">Увійти через Majom ID</button>
+        </div>
       </main>
     `;
-    const mark = this.root.querySelector('.auth-card__mark');
-    mark?.appendChild(createIcon('document', 28));
-    const error = this.root.querySelector<HTMLElement>('.auth-card__error');
-    if (error && errorMessage) error.textContent = errorMessage;
-    this.root.querySelector('button')?.addEventListener('click', () => {
+
+    if (errorMessage) {
+      const error = this.root.querySelector<HTMLElement>('.sign-in__error')!;
+      error.textContent = errorMessage;
+      error.hidden = false;
+    }
+
+    this.root.querySelector('.sign-in__button')!.addEventListener('click', () => {
       this.auth.startLogin();
     });
   }

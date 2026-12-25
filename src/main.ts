@@ -1,5 +1,3 @@
-import './styles.css';
-import './brand.css';
 import './styles/workspace.css';
 import './styles/sidebar.css';
 import './styles/editor.css';

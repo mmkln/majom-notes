@@ -1,9 +1,8 @@
+@import './brand.css';
+
 :root {
   color-scheme: light;
   --font-system: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --app-background: #f8f8fc;
-  --app-gradient-one: rgba(221, 211, 255, 0.7);
-  --app-gradient-two: rgba(202, 234, 255, 0.62);
   --surface-solid: #fff;
   --surface-muted: #f8f7fc;
   --sidebar-background: #f2f2f3;
@@ -21,7 +20,7 @@
   --shadow-control: 0 5px 18px rgba(46, 40, 90, 0.06);
   --shadow-panel: 0 12px 42px rgba(46, 40, 90, 0.12);
   color: var(--text-primary);
-  background: var(--app-background);
+  background: var(--surface-solid);
   font-family: var(--font-system);
   text-rendering: optimizeLegibility;
 }
@@ -70,16 +69,6 @@ button:disabled {
   display: none !important;
 }
 
-.eyebrow {
-  margin: 0 0 4px;
-  color: var(--text-tertiary);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-
 .button {
   min-height: 42px;
   border: 0;
@@ -119,14 +108,6 @@ button:disabled {
 
 .button--danger:hover:not(:disabled) {
   background: #a93248;
-}
-
-.button--block {
-  display: inline-flex;
-  width: 100%;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
 }
 
 .retry-button {
@@ -204,100 +185,65 @@ button:disabled {
 }
 
 .auth-screen {
-  display: grid;
-  min-height: 100dvh;
-  place-items: center;
+  --mark-size: 96px;
+  display: flex;
+  height: 100dvh;
+  overflow: auto;
   padding: 24px;
-  background:
-    radial-gradient(circle at 15% 5%, var(--app-gradient-one), transparent 30rem),
-    radial-gradient(circle at 88% 88%, var(--app-gradient-two), transparent 30rem),
-    var(--app-background);
+  background: var(--surface-solid);
 }
 
-.auth-card {
-  width: min(390px, 100%);
-  padding: 36px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 24px;
-  background: rgba(255, 255, 255, 0.84);
-  box-shadow: var(--shadow-panel);
+.auth-screen > * {
+  margin: auto;
+}
+
+.sign-in {
+  --mark-size: 62px;
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  width: min(100%, 320px);
   text-align: center;
-  backdrop-filter: blur(18px);
 }
 
-.auth-card__mark,
-.loading-mark {
-  display: inline-flex;
-  width: 62px;
-  height: 62px;
+.sign-in__title {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  margin-bottom: 22px;
-  border-radius: 20px;
-  background: var(--accent);
-  color: #fff;
-  box-shadow: 0 12px 30px rgba(112, 85, 197, 0.24);
-}
-
-.auth-card h1 {
+  gap: 7px;
   margin: 0;
-  font-size: 31px;
-  font-weight: 750;
-  letter-spacing: -0.045em;
+  font-size: 38px;
+  line-height: 1.16;
+  font-weight: 600;
+  letter-spacing: -0.04em;
 }
 
-.auth-card__description {
-  margin: 12px 0 26px;
-  color: var(--text-secondary);
-  font-size: 15px;
-  line-height: 1.55;
-}
-
-.auth-card__error {
-  margin: -8px 0 18px;
-  color: var(--danger);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.auth-card--loading {
+.sign-in__button {
+  width: min(100%, 228px);
+  min-height: 46px;
   border: 0;
-  background: transparent;
-  box-shadow: none;
+  border-radius: 999px;
+  padding: 10px 16px;
+  background: var(--text-primary);
+  color: var(--surface-solid);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  cursor: pointer;
 }
 
-.auth-card--loading p {
+.sign-in__button:hover {
+  background: #323235;
+}
+
+.sign-in__button:active {
+  background: #101012;
+}
+
+.sign-in__error {
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--danger);
   font-size: 14px;
-}
-
-.loading-mark {
-  position: relative;
-  width: 48px;
-  height: 48px;
-  border-radius: 16px;
-  animation: loading-pulse 1.35s ease-in-out infinite;
-}
-
-.loading-mark::before {
-  content: "";
-  width: 16px;
-  height: 20px;
-  border-radius: 3px;
-  background: #fff;
-}
-
-@keyframes loading-pulse {
-  0%,
-  100% {
-    transform: scale(0.94);
-    opacity: 0.74;
-  }
-  50% {
-    transform: scale(1);
-    opacity: 1;
-  }
+  line-height: 1.45;
 }
 
 @media (max-width: 800px) {
@@ -305,10 +251,6 @@ button:disabled {
   .retry-button {
     right: 14px;
     bottom: max(14px, env(safe-area-inset-bottom));
-  }
-
-  .auth-card {
-    padding: 30px 24px;
   }
 }
 
