@@ -164,14 +164,14 @@
 
 .account__trigger {
   border-radius: 50%;
-  color: #473b69;
+  color: var(--avatar-ink);
   background: var(--accent-soft);
   font-size: 14px;
   font-weight: 600;
 }
 
 .account .account__trigger:is(:hover, [aria-expanded="true"]):not(:disabled) {
-  background: #e2dafb;
+  background: var(--avatar-hover);
 }
 
 .account__avatar--large {
@@ -208,7 +208,7 @@
   padding: 5px;
   border: 1px solid var(--border-subtle);
   border-radius: 13px;
-  background: var(--surface-solid);
+  background: var(--surface-raised);
   box-shadow: var(--shadow-panel);
   font-size: 14px;
 }
@@ -228,7 +228,8 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-.popover button {
+.popover button,
+.appearance label {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -243,7 +244,44 @@
   cursor: pointer;
 }
 
-.popover button:hover {
+.appearance {
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.appearance legend {
+  padding: 8px 10px 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.appearance input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+}
+
+.appearance label:has(:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.appearance svg:last-child {
+  margin-inline-start: auto;
+  color: var(--accent);
+  stroke-width: 2.5;
+}
+
+.appearance input:not(:checked) ~ svg:last-child {
+  visibility: hidden;
+}
+
+.popover button:hover,
+.appearance label:hover {
   background: var(--control-hover);
 }
 
@@ -279,6 +317,10 @@
 
   .editor-toolbar .quiet-control:not(.account__trigger) {
     height: 42px;
+  }
+
+  .account__popover :is(button, label) {
+    min-height: 44px;
   }
 
   .mobile-back {

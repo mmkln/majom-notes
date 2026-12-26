@@ -4,6 +4,7 @@ import { undo } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createAppearancePicker } from '../ui/appearance.ts';
 import { NotesSidebar } from './NotesSidebar.ts';
 import { bindSidebarResize } from './sidebarResize.ts';
 import type { NotesStore } from './NotesStore.ts';
@@ -462,5 +463,102 @@ describe('NotesWorkspace Markdown toolbar', () => {
 
     workspace.destroy();
     root.remove();
+  });
+});
+
+describe('Account appearance', () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.theme;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('shares one appearance picker between the mobile list, editor and desktop', async () => {
+    const layout = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', () => layout);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const workspace = new NotesWorkspace(root, createStore(vi.fn()), {
+      user: { id: 'user-1', email: 'user@example.test', username: 'user' },
+      onLogout: vi.fn(), onSwitchAccount: vi.fn(),
+    });
+    workspace.mount();
+    try {
+      const account = root.querySelector<HTMLElement>('.sidebar-brand .account')!;
+      account.querySelector<HTMLButtonElement>('.account__trigger')!.click();
+      const dark = account.querySelector<HTMLInputElement>('[value="dark"]')!;
+      dark.click();
+      root.querySelector<HTMLButtonElement>('.note-row')!.click();
+      await Promise.resolve();
+      expect(root.querySelector('.editor-toolbar .account')).toBe(account);
+      expect(account.querySelector<HTMLElement>('.account__popover')!.hidden).toBe(true);
+      root.querySelector<HTMLButtonElement>('.mobile-back')!.click();
+      await Promise.resolve();
+      expect(root.querySelector('.sidebar-brand .account')).toBe(account);
+      layout.matches = false;
+      layout.dispatchEvent(new Event('change'));
+      expect(root.querySelector('.editor-toolbar .account')).toBe(account);
+      expect(root.querySelectorAll('.appearance')).toHaveLength(1);
+      expect(dark.checked).toBe(true);
+    } finally {
+      workspace.destroy();
+      root.remove();
+    }
+  });
+
+  it('switches in place and preserves the note, selection and undo history', () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const updateDraft = vi.fn();
+    const workspace = new NotesWorkspace(root, createStore(updateDraft), {
+      user: { id: 'user-1', email: 'user@example.test', username: 'user' },
+      onLogout: vi.fn(), onSwitchAccount: vi.fn(),
+    });
+    workspace.mount();
+    try {
+      const content = root.querySelector<HTMLElement>('.cm-content')!;
+      const view = EditorView.findFromDOM(content)!;
+      view.dispatch({ changes: { from: 4, insert: '!' }, selection: { anchor: 2 } });
+      const trigger = root.querySelector<HTMLButtonElement>('.account__trigger')!;
+      const menu = root.querySelector<HTMLElement>('.account__popover')!;
+      const radio = (mode: string) => menu.querySelector<HTMLInputElement>('input[value="' + mode + '"]')!;
+      trigger.click();
+      expect(radio('system').checked).toBe(true);
+      for (const mode of ['dark', 'light']) {
+        radio(mode).closest('label')!.click();
+        expect(menu.hidden).toBe(false);
+        expect(document.documentElement.dataset.theme).toBe(mode);
+        expect(localStorage.getItem('majom-notes:theme:v1')).toBe(mode);
+      }
+      radio('system').click();
+      expect(document.documentElement.dataset.theme).toBeUndefined();
+      expect(localStorage.getItem('majom-notes:theme:v1')).toBeNull();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(menu.hidden).toBe(true);
+      expect(document.activeElement).toBe(trigger);
+      expect(root.querySelector('.cm-content')).toBe(content);
+      expect(view.state.doc.toString()).toBe('Text!');
+      expect(view.state.selection.main.head).toBe(2);
+      expect(updateDraft).toHaveBeenCalledOnce();
+      expect(undo(view)).toBe(true);
+      expect(view.state.doc.toString()).toBe('Text');
+    } finally {
+      workspace.destroy();
+      root.remove();
+    }
+  });
+
+  it('uses the initial selection and permits changes with storage disabled', () => {
+    document.documentElement.dataset.theme = 'dark';
+    const picker = createAppearancePicker();
+    document.body.appendChild(picker);
+    try {
+      expect(picker.querySelector<HTMLInputElement>(':checked')?.value).toBe('dark');
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Blocked'); });
+      picker.querySelector<HTMLInputElement>('[value="light"]')!.click();
+      expect(document.documentElement.dataset.theme).toBe('light');
+    } finally {
+      picker.remove();
+    }
   });
 });

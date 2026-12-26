@@ -73,7 +73,7 @@
 }
 
 .cm-editor .cm-content ::selection, .cm-editor .cm-content::selection {
-  background: #e0d7fa;
+  background: var(--selection);
 }
 
 .cm-editor .cm-line {
@@ -133,7 +133,7 @@
   width: 18px;
   height: 18px;
   appearance: none;
-  border: 1.5px solid #96969d;
+  border: 1.5px solid var(--check-border);
   border-radius: 5px;
   margin: 0 10px 0 0;
   background: var(--surface-solid);
@@ -152,7 +152,7 @@
   width: 4px;
   height: 9px;
   margin: 1px auto;
-  border: solid white;
+  border: solid var(--on-accent);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }

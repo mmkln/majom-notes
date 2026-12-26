@@ -1,0 +1,50 @@
+:root {
+  color-scheme: light dark;
+
+  --surface-solid: light-dark(#fff, #19191b);
+  --surface-raised: light-dark(#fff, #2d2d31);
+  --surface-muted: light-dark(#f8f7fc, #39393e);
+  --surface-hover: light-dark(#ebe8f3, #44444a);
+  --sidebar-background: light-dark(#f2f2f3, #232326);
+  --sidebar-ink: light-dark(#404145, #dedee3);
+  --search-background: light-dark(#fff, #2e2e32);
+  --row-selected: light-dark(#fff, #38383d);
+  --control-hover: light-dark(rgb(60 60 67 / 7%), rgb(255 255 255 / 8%));
+  --border-subtle: light-dark(rgb(60 60 67 / 12%), rgb(255 255 255 / 11%));
+  --text-primary: light-dark(#1d1d1f, #ececee);
+  --text-secondary: light-dark(#65656c, #adadb6);
+  --text-tertiary: light-dark(#75757e, #9999a4);
+
+  --accent: light-dark(#7047dc, #b59aff);
+  --accent-hover: light-dark(#6038cc, #c7b2ff);
+  --accent-soft: light-dark(#eeeafe, #3e3558);
+  --on-accent: light-dark(#fff, #20172e);
+  --avatar-ink: light-dark(#473b69, #e4daff);
+  --avatar-hover: light-dark(#e2dafb, #504271);
+  --selection: light-dark(#e0d7fa, #514272);
+  --check-border: light-dark(#96969d, #909099);
+  --focus-ring: light-dark(rgb(112 71 220 / 34%), rgb(181 154 255 / 70%));
+
+  --danger: light-dark(#bd4056, #ff9499);
+  --on-danger: light-dark(#fff, #321418);
+  --danger-hover: light-dark(#a93248, #ffabb0);
+  --danger-soft: light-dark(rgb(189 64 86 / 9%), rgb(255 148 153 / 12%));
+  --danger-border: light-dark(rgb(189 64 86 / 20%), rgb(255 148 153 / 22%));
+  --danger-surface: light-dark(#fff7f8, #40272c);
+  --sign-in-hover: light-dark(#323235, #fff);
+  --sign-in-active: light-dark(#101012, #d7d7db);
+  --backdrop: light-dark(rgb(35 28 54 / 30%), rgb(0 0 0 / 55%));
+  --shadow-control: 0 5px 18px light-dark(rgb(46 40 90 / 6%), rgb(0 0 0 / 22%));
+  --shadow-panel: 0 12px 42px light-dark(rgb(46 40 90 / 12%), rgb(0 0 0 / 38%));
+  --shadow-primary: 0 8px 20px light-dark(rgb(112 85 197 / 22%), transparent);
+  --shadow-selected: light-dark(rgb(0 0 0 / 6%), transparent) 0 1px 3px,
+    light-dark(rgb(0 0 0 / 4%), transparent) 0 0 0 1px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}

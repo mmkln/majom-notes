@@ -6,6 +6,9 @@ import { App } from './app/App.ts';
 import { AuthClient } from './auth/AuthClient.ts';
 import { appConfig } from './config.ts';
 import { NotesApiClient } from './notes/NotesApiClient.ts';
+import { initBrowserColor } from './ui/appearance.ts';
+
+initBrowserColor();
 
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Application root is missing.');

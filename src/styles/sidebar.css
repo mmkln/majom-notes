@@ -1,7 +1,6 @@
 .sidebar {
   --list-inset: 10px;
   --row-inset: 12px;
-  --sidebar-ink: #404145;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
@@ -52,7 +51,7 @@
   min-height: 36px;
   padding-inline: 10px;
   margin-top: 5px;
-  background: var(--surface-solid);
+  background: var(--search-background);
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
@@ -228,8 +227,8 @@
 }
 
 .note-row[aria-current="true"] {
-  background: var(--surface-solid);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 6%), 0 0 0 1px rgb(0 0 0 / 4%);
+  background: var(--row-selected);
+  box-shadow: var(--shadow-selected);
 }
 
 .note-row:focus-visible,
@@ -271,6 +270,17 @@
   .sidebar {
     margin: 0;
     border-radius: 0;
+  }
+
+  .sidebar-brand__title,
+  .sidebar-back {
+    margin-inline-end: auto;
+  }
+
+  .sidebar-brand .account {
+    z-index: 2;
+    margin-inline-start: 6px;
+    color: var(--text-primary);
   }
 
   .sidebar-create,

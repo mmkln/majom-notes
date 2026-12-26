@@ -1,5 +1,6 @@
 import type { AuthUser } from '../auth/types.ts';
 import type { MarkdownCommand, NotesEditorHandle } from '../editor/types.ts';
+import { createAppearancePicker } from '../ui/appearance.ts';
 import { ConfirmDialog } from '../ui/ConfirmDialog.ts';
 import { createIcon, setButtonIcon, type IconName } from '../ui/icons.ts';
 import { createNotesBodyEditor } from './createNotesBodyEditor.ts';
@@ -30,6 +31,7 @@ export class NotesWorkspace {
   private disposeStore: (() => void) | null = null;
   private bodyEditor: NotesEditorHandle | null = null;
   private renderedNoteId: string | null = null;
+  private readonly mobileLayout = window.matchMedia?.('(max-width: 800px)');
   private mobileView: 'list' | 'editor' = 'list';
   private sidebarCollapsed = restoreSidebarCollapsed();
   private accountMenuOpen = false;
@@ -117,17 +119,17 @@ export class NotesWorkspace {
               </div>
 
               <div class="account">
-                <button class="quiet-control quiet-control--avatar account__trigger" type="button" aria-label="Меню акаунта" aria-haspopup="menu" aria-expanded="false">
+                <button class="quiet-control quiet-control--avatar account__trigger" type="button" aria-label="Меню акаунта" aria-controls="account-panel" aria-expanded="false">
                   <span class="account__avatar"></span>
                 </button>
-                <div class="popover account__popover" role="menu" hidden>
+                <div class="popover account__popover" id="account-panel" hidden>
                   <div class="account__identity">
                     <span class="account__avatar account__avatar--large"></span>
                     <span><strong></strong><small>Majom ID</small></span>
                   </div>
                   <hr />
-                  <button type="button" role="menuitem" data-switch-account>Змінити акаунт</button>
-                  <button class="account__logout" type="button" role="menuitem" data-logout>Вийти</button>
+                  <button type="button" data-switch-account>Змінити акаунт</button>
+                  <button class="account__logout" type="button" data-logout>Вийти</button>
                 </div>
               </div>
             </div>
@@ -166,6 +168,7 @@ export class NotesWorkspace {
     });
     this.disposeResize = bindSidebarResize(this.shell, this.required('.sidebar-resizer'));
     this.decorateStaticElements();
+    this.placeAccountMenu();
     this.bindEvents();
     this.disposeStore = this.store.subscribe((state) => this.render(state));
     void this.store.initialize();
@@ -182,6 +185,7 @@ export class NotesWorkspace {
     this.disposeResize?.();
     this.renderedNoteId = null;
     if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.mobileLayout?.removeEventListener('change', this.placeAccountMenu);
     document.removeEventListener('click', this.handleDocumentClick);
     document.removeEventListener('keydown', this.handleKeyDown);
     document.removeEventListener(
@@ -215,6 +219,7 @@ export class NotesWorkspace {
   }
 
   private decorateStaticElements(): void {
+    this.required('[data-switch-account]').before(createAppearancePicker(), document.createElement('hr'));
     this.formatTrigger.append(createIcon('chevron', 14));
     this.saveLabel.prepend(createIcon('check', 16));
     this.required('[data-md-command="bold"]').append(createIcon('bold', 18));
@@ -235,6 +240,7 @@ export class NotesWorkspace {
   }
 
   private bindEvents(): void {
+    this.mobileLayout?.addEventListener('change', this.placeAccountMenu);
     this.sidebarToggle.addEventListener('click', () => {
       this.sidebarCollapsed = !this.sidebarCollapsed;
       this.syncSidebarState();
@@ -496,7 +502,17 @@ export class NotesWorkspace {
 
   private syncMobileView(): void {
     this.shell.dataset.mobileView = this.mobileView;
+    this.placeAccountMenu();
   }
+
+  private readonly placeAccountMenu = (): void => {
+    const inList = this.mobileLayout?.matches && this.mobileView === 'list';
+    const host = this.required(inList ? '.sidebar-brand' : '.editor-toolbar__actions');
+    const account = this.required('.account');
+    if (account.parentElement === host) return;
+    this.setAccountMenuOpen(false);
+    host.append(account);
+  };
 
   private syncSidebarState(persist = true): void {
     this.shell.dataset.sidebarCollapsed = String(this.sidebarCollapsed);
@@ -545,9 +561,11 @@ export class NotesWorkspace {
     this.noteActionsTrigger.setAttribute('aria-expanded', String(open));
   }
 
-  private readonly handleDocumentClick = (): void => {
+  private readonly handleDocumentClick = (event: MouseEvent): void => {
     if (!this.formatMenu.hidden) this.setFormatOpen(false);
-    if (this.accountMenuOpen) this.setAccountMenuOpen(false);
+    if (this.accountMenuOpen && !event.composedPath().includes(this.accountPopover)) {
+      this.setAccountMenuOpen(false);
+    }
     if (this.noteActionsOpen) this.setNoteActionsOpen(false);
   };
 
