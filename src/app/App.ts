@@ -2,6 +2,7 @@ import type { AuthClient } from '../auth/AuthClient.ts';
 import type { NotesApiClient } from '../notes/NotesApiClient.ts';
 import { NotesStore } from '../notes/NotesStore.ts';
 import { NotesWorkspace } from '../notes/NotesWorkspace.ts';
+import { rememberNoteForLogin, takeNoteRoute } from '../notes/NoteRoute.ts';
 
 export class App {
   private store: NotesStore | null = null;
@@ -14,10 +15,14 @@ export class App {
   ) {}
 
   public async start(): Promise<void> {
+    const noteId = takeNoteRoute();
     try {
       const authenticated = await this.auth.restore();
+      if (noteId && !location.hash) {
+        history.replaceState(history.state, '', '#note/' + noteId);
+      }
       if (authenticated && this.auth.currentUser) {
-        this.mountWorkspace();
+        this.mountWorkspace(noteId);
       } else {
         this.renderSignIn();
       }
@@ -27,7 +32,7 @@ export class App {
     }
   }
 
-  private mountWorkspace(): void {
+  private mountWorkspace(noteId: string | null): void {
     const user = this.auth.currentUser;
     if (!user) {
       this.renderSignIn();
@@ -47,7 +52,7 @@ export class App {
         void this.store?.flush().then(() => this.auth.startLogin(true));
       },
     });
-    this.workspace.mount();
+    this.workspace.mount(noteId);
   }
 
   private disposeWorkspace(): void {
@@ -77,6 +82,7 @@ export class App {
     }
 
     this.root.querySelector('.sign-in__button')!.addEventListener('click', () => {
+      rememberNoteForLogin();
       this.auth.startLogin();
     });
   }

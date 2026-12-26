@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog.ts';
 import { createIcon, setButtonIcon, type IconName } from '../ui/icons.ts';
 import { createNotesBodyEditor } from './createNotesBodyEditor.ts';
 import { NotesSidebar } from './NotesSidebar.ts';
+import { parseNoteRoute } from './NoteRoute.ts';
 import { formatUpdatedAt } from './noteDate.ts';
 import { bindSidebarResize } from './sidebarResize.ts';
 import type { NotesStore } from './NotesStore.ts';
@@ -71,7 +72,10 @@ export class NotesWorkspace {
     private readonly options: NotesWorkspaceOptions,
   ) {}
 
-  public mount(): void {
+  private initialNoteId: string | null = null;
+
+  public mount(noteId: string | null = null): void {
+    this.initialNoteId = noteId;
     this.root.innerHTML = `
       <div class="notes-shell" data-mobile-view="list">
         <aside class="sidebar" id="notes-sidebar" aria-label="Список нотаток"></aside>
@@ -161,17 +165,19 @@ export class NotesWorkspace {
     this.captureElements();
     this.sidebar = new NotesSidebar(this.required('.sidebar'), this.store, {
       onCreate: () => void this.createNote(),
-      onSelect: () => {
-        this.mobileView = 'editor';
-        this.syncMobileView();
-      },
+      onSelect: () => this.showEditor(),
     });
     this.disposeResize = bindSidebarResize(this.shell, this.required('.sidebar-resizer'));
     this.decorateStaticElements();
     this.placeAccountMenu();
     this.bindEvents();
     this.disposeStore = this.store.subscribe((state) => this.render(state));
-    void this.store.initialize();
+    void this.store.initialize(noteId);
+  }
+
+  private showEditor(): void {
+    this.mobileView = 'editor';
+    this.syncMobileView();
   }
 
   public destroy(): void {
@@ -311,7 +317,7 @@ export class NotesWorkspace {
       }
     });
     this.deleteButton.addEventListener('click', () => void this.deleteCurrent());
-    this.retryButton.addEventListener('click', () => void this.store.reload());
+    this.retryButton.addEventListener('click', () => void this.store.reload(this.initialNoteId));
 
     this.accountTrigger.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -336,6 +342,19 @@ export class NotesWorkspace {
     this.sidebar.render(state, this.previous);
     this.renderEditor(state);
     this.renderErrors(state);
+    if (this.initialNoteId && this.previous?.loading && !state.loading && !state.loadError) {
+      const id = this.initialNoteId;
+      this.initialNoteId = null;
+      if (parseNoteRoute(location.hash) === id) {
+        history.replaceState(history.state, '', location.pathname + location.search);
+      }
+      if (state.currentNote?.id === id) {
+        this.sidebar.revealNote(id);
+        this.showEditor();
+      } else if (!state.currentNote && !state.search) {
+        this.showToast('Нотатка недоступна.');
+      }
+    }
     this.previous = state;
   }
 
@@ -410,7 +429,11 @@ export class NotesWorkspace {
   private renderErrors(state: Readonly<NotesState>): void {
     this.retryButton.hidden = !state.loadError;
     const message = state.mutationError;
-    if (!message || message === this.lastToastMessage) return;
+    if (message) this.showToast(message);
+  }
+
+  private showToast(message: string): void {
+    if (message === this.lastToastMessage) return;
     this.lastToastMessage = message;
     this.toast.textContent = message;
     this.toast.hidden = false;

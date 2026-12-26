@@ -63,11 +63,11 @@ export class NotesStore {
       : this.state.archivedNotes;
   }
 
-  public async initialize(): Promise<void> {
-    await this.reload();
+  public async initialize(noteId: string | null = null): Promise<void> {
+    await this.reload(noteId);
   }
 
-  public async reload(): Promise<void> {
+  public async reload(initialNoteId: string | null = null): Promise<void> {
     const version = ++this.loadVersion;
     this.patch({ loading: true, loadError: null });
     try {
@@ -82,7 +82,10 @@ export class NotesStore {
       const archivedNotes = sortNotes(archived);
       const visible = this.state.listMode === 'active' ? activeNotes : archivedNotes;
       let currentNote = this.state.currentNote;
-      if (!currentNote) {
+      if (initialNoteId && !currentNote) {
+        currentNote = activeNotes.find(note => note.id === initialNoteId)
+          ?? archivedNotes.find(note => note.id === initialNoteId) ?? null;
+      } else if (!currentNote) {
         currentNote = visible[0] ?? null;
       } else if (this.editVersion === this.savedVersion) {
         const match = visible.find((note) => note.id === currentNote?.id);
@@ -101,6 +104,7 @@ export class NotesStore {
         ...this.state,
         activeNotes,
         archivedNotes,
+        listMode: initialNoteId && currentNote ? currentNote.status : this.state.listMode,
         currentNote,
         draftTitle: recoveredDraft
           ? recoveredDraft.title

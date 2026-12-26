@@ -219,6 +219,16 @@ export class NotesSidebar {
     return this.rows.has(id);
   }
 
+  public revealNote(id: string): void {
+    const button = this.rows.get(id)?.button;
+    if (!button) return;
+    if (this.pinsCollapsed && this.groups.pinned.list.contains(button)) {
+      this.pinsCollapsed = false;
+      this.syncPins();
+    }
+    button.scrollIntoView({ block: 'nearest' });
+  }
+
   private showMode(mode: NoteListMode): void {
     const archived = mode === 'archived';
     const focusBack = document.activeElement === this.archive;
@@ -273,7 +283,7 @@ export class NotesSidebar {
       this.renderGroups(notes, state);
       if (modeChanged || prev.loading) this.list.scrollTop = this.scrollTop[mode];
       if (this.revealCreated && state.currentNote) {
-        this.rows.get(state.currentNote.id)?.button.scrollIntoView({ block: 'nearest' });
+        this.revealNote(state.currentNote.id);
         this.revealCreated = false;
       }
       return;

@@ -60,6 +60,23 @@ class MemoryDraftStorage implements DraftRepository {
 }
 
 describe('NotesStore', () => {
+  it('opens the linked archive entry without first selecting an active note', async () => {
+    const store = new NotesStore(createApi());
+    const ids: string[] = [];
+    store.subscribe(state => { if (state.currentNote) ids.push(state.currentNote.id); });
+    const id = '9d5a037b-6212-4743-a899-15f415620f32';
+    await store.initialize(id);
+    expect(ids).toEqual([id]);
+    expect(store.snapshot.listMode).toBe('archived');
+  });
+
+  it('does not substitute the first note for a missing link', async () => {
+    const store = new NotesStore(createApi());
+    await store.initialize('missing');
+    expect(store.snapshot.currentNote).toBeNull();
+    expect(store.snapshot.draftBody).toBe('');
+  });
+
   it('loads active and archived notes and selects the first active note', async () => {
     const api = createApi();
     const store = new NotesStore(api);
