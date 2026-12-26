@@ -65,6 +65,7 @@ function preview(view: EditorView): DecorationSet {
       to: range.to,
       enter(ref) {
         const { name, from, to } = ref;
+        if (name === 'Table' && ref.node.parent?.name === 'Document') return false;
         if (inline[name]) {
           mark(from, to, inline[name]);
           const { firstChild, lastChild } = ref.node;

@@ -67,6 +67,7 @@
 
 .cm-editor .cm-content {
   align-self: stretch;
+  min-width: 0;
   min-height: 4lh;
   padding: 0;
   caret-color: var(--accent);
@@ -216,4 +217,45 @@
   .title-input {
     font-size: 30px;
   }
+}
+
+.cm-editor .cm-table-preview {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  white-space: normal;
+  font-size: 0.94em;
+  line-height: 1.45;
+  letter-spacing: normal;
+  cursor: text;
+}
+
+.cm-table-preview table {
+  width: 100%;
+  border-spacing: 0;
+  color: var(--text-primary);
+}
+
+.cm-table-preview th,
+.cm-table-preview td {
+  min-width: 8.5rem;
+  padding: 9px 13px;
+  vertical-align: top;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.cm-table-preview th {
+  font-weight: 600;
+  background: var(--control-hover);
+}
+
+.cm-table-preview td {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cm-table-preview :is(th, td) + :is(th, td) {
+  border-inline-start: 1px solid var(--border-subtle);
 }

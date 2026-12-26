@@ -11,6 +11,7 @@ import {
   runOptionalMarkdownCommand,
 } from './markdownCommands.ts';
 import { livePreview } from './livePreview.ts';
+import { tablePreview } from './tablePreview.ts';
 import type { MarkdownCommand, NotesEditorHandle } from './types.ts';
 
 const externalUpdate = Annotation.define<boolean>();
@@ -77,6 +78,7 @@ export function createMajomMarkdownEditor(options: {
             closeBrackets(),
             markdown({ base: markdownLanguage }),
             bracketMatching(),
+            tablePreview,
             livePreview,
             EditorView.contentAttributes.of({ 'aria-label': 'Текст нотатки' }),
             EditorView.lineWrapping,
