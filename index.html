@@ -3,7 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#ffffff" />
+    <script>
+      // Restore the override before loading the first stylesheet.
+      try {
+        const mode = localStorage.getItem('majom-notes:theme:v1');
+        if (mode === 'light' || mode === 'dark') document.documentElement.dataset.theme = mode;
+      } catch {
+        // With storage disabled, use the system preference.
+      }
+    </script>
     <meta
       name="description"
       content="Majom Notes — особистий простір для нотаток."
@@ -15,8 +25,8 @@
     <meta name="apple-mobile-web-app-title" content="Majom Notes" />
     <link rel="manifest" href="/site.webmanifest?v=20261226" />
     <title>Majom Notes</title>
-    <script type="module" crossorigin src="/assets/index-On0tdD5K.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-COJyI55E.css">
+    <script type="module" crossorigin src="/assets/index-CATHU2tl.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DrW1Hne9.css">
   </head>
   <body>
     <div id="app">
